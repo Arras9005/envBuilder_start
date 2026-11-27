@@ -7,8 +7,10 @@ import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assets from 'virtual:web-assets';
+import promoFile from '../promo.json';
 import { HELP, UsageError, parseAddress, parseCommand, resolveTarget } from './args.js';
 import { openDefaultBrowser } from './browser.js';
+import { parsePromo } from './promo.js';
 import { CANCELLED, createPrompt } from './prompt.js';
 import { Fail, RETRYABLE, Session } from './session.js';
 import { DEFAULT_TIMING, NETWORK_HINT, SshError } from './ssh.js';
@@ -43,7 +45,7 @@ async function runUi(options, { store, timing }) {
   const controller = new Controller({ store, timing, log, options: { bridgePort: options.bridgePort, managePort: options.managePort } });
   const token = randomBytes(24).toString('hex');
   const server = createUiServer({
-    token, version: VERSION, controller, store, assets,
+    token, version: VERSION, controller, store, assets, promo: parsePromo(promoFile),
     onQuit: () => exit(0, '\n已退出，所有隧道都关了。可以关掉这个窗口了。'),
   });
   cleanup = () => {

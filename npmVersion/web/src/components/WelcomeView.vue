@@ -2,7 +2,8 @@
 import { ref } from 'vue';
 import hero from '../assets/hero.webp';
 
-defineEmits(['start']);
+defineProps({ hasPromo: Boolean });
+defineEmits(['start', 'need']);
 const ready = ref(false);
 </script>
 
@@ -13,6 +14,7 @@ const ready = ref(false);
     <h1>打开你的工作台</h1>
     <p class="lead">填上服务器地址和密码，剩下的自动完成。</p>
     <button type="button" class="btn primary xl" data-test="start" @click="$emit('start')">开始连接</button>
+    <button v-if="hasPromo" type="button" class="linkbtn" data-test="need" @click="$emit('need')">还没有服务器？看看我推荐的 VPS →</button>
     <p class="hint center under">密码只在你这台电脑上使用，不保存，也不上传到任何地方</p>
   </section>
 </template>

@@ -49,8 +49,8 @@ async function readJson(request) {
   throw new ApiError(400, 'BAD_INPUT', '请求内容不是合法的 JSON 对象');
 }
 
-/** assets：{ "/index.html": base64, ... } */
-export function createUiServer({ token, version, controller, store, assets, onQuit }) {
+/** assets：{ "/index.html": base64, ... }；promo：推荐页内容（见 promo.js） */
+export function createUiServer({ token, version, controller, store, assets, promo, onQuit }) {
   const files = new Map(Object.entries(assets).map(([path, data]) => [path, Buffer.from(data, 'base64')]));
   const expected = Buffer.from(token);
   const tokenOk = (header) => {
@@ -93,7 +93,7 @@ export function createUiServer({ token, version, controller, store, assets, onQu
     }
     if (request.method === 'GET' && path === '/api/state') {
       const servers = store.servers().map(({ host, port: sshPort, user, group, name }) => ({ host, port: sshPort, user, group, name, key: store.hasKey({ host, port: sshPort, user }) }));
-      return send(response, 200, { version, servers, computerName: store.computerName(), sessions: controller.snapshots() });
+      return send(response, 200, { version, servers, computerName: store.computerName(), sessions: controller.snapshots(), promo });
     }
     const action = request.method === 'POST' && Object.hasOwn(actions, path) ? actions[path] : null;
     if (!action) throw new ApiError(404, 'NOT_FOUND', '没有这个接口');

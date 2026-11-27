@@ -4,8 +4,8 @@ import { computed } from 'vue';
 import { isLive } from '../servers.js';
 import AppIcon from './AppIcon.vue';
 
-const props = defineProps({ rows: { type: Array, required: true } });
-defineEmits(['open', 'edit', 'add']);
+const props = defineProps({ rows: { type: Array, required: true }, hasPromo: Boolean });
+defineEmits(['open', 'edit', 'add', 'need']);
 
 const STATUS = {
   connecting: ['连接中', 'busy'], confirm: ['等你确认', 'warn'], conflict: ['等你确认', 'warn'], password: ['要输密码', 'warn'],
@@ -57,5 +57,12 @@ function sub(row) {
         <span v-else class="srv-slot" />
       </li>
     </ul>
+
+    <!-- 个人推荐：放在列表下面，不抢眼，想再买一台的时候看得到 -->
+    <button v-if="hasPromo" type="button" class="promo-tip" data-test="need" @click="$emit('need')">
+      <span class="soft-badge">个人推荐</span>
+      <span class="grow">想再买一台？看看我推荐的 VPS</span>
+      <AppIcon name="chevron" class="rot" />
+    </button>
   </section>
 </template>

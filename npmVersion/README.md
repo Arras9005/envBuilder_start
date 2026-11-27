@@ -14,7 +14,7 @@
 打开终端（Windows 用「命令提示符」或「终端」），执行：
 
 ```bash
-npx -y envbuilder-start@0.1.0
+npx -y envbuilder-start@0.2.0
 ```
 
 浏览器会打开一个页面：
@@ -30,7 +30,7 @@ npx -y envbuilder-start@0.1.0
 ### 下载很慢（国内网络）
 
 ```bash
-npx -y --registry=https://registry.npmmirror.com envbuilder-start@0.1.0
+npx -y --registry=https://registry.npmmirror.com envbuilder-start@0.2.0
 ```
 
 ### Windows PowerShell 提示「禁止运行脚本」
@@ -54,12 +54,12 @@ npx -y --registry=https://registry.npmmirror.com envbuilder-start@0.1.0
 命令后面写上服务器地址，就不打开网页界面，指纹和密码都在窗口里问：
 
 ```bash
-npx -y envbuilder-start@0.1.0 203.0.113.10:2222 --fingerprint SHA256:这里换成服务器的指纹
+npx -y envbuilder-start@0.2.0 203.0.113.10:2222 --fingerprint SHA256:这里换成服务器的指纹
 ```
 
 管理员把指纹写进命令发给用户，用户就不用自己核对，指纹对不上时不会发送密码。指纹在服务器上这样查：`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
 
-连上次的服务器用 `npx -y envbuilder-start@0.1.0 --cli`。
+连上次的服务器用 `npx -y envbuilder-start@0.2.0 --cli`。
 
 ## 下次不用输密码
 
@@ -142,6 +142,12 @@ userdel -f envbuilder-tunnel && rm -rf /var/lib/envbuilder-tunnel   # 连账号�
 - 本机只监听 `127.0.0.1`。小接口只接受管理页面的来源和每次运行随机生成的令牌，只能开关工作区的端口。
 - 网页界面要每次运行随机生成的令牌（在启动链接里，打开后从地址栏清掉），核对请求的 Host 和来源，页面带内容安全策略。
 - 记录在用户目录下的 `.envbuilder-start/`：`state.json` 是服务器地址、端口、用户名、端口组、指纹、这台电脑的编号和名字；`keys/` 是免密码钥匙的私钥（只有你的用户能读，没有另设口令）。
+
+## 推荐链接
+
+网页里有「VPS 推荐」入口：首页、服务器列表下面和右上角菜单。里面是作者个人推荐的服务商，链接是**推广链接**（通过它购买，作者可能得到返利）。用别家的 VPS 完全一样，不影响任何功能。
+
+内容在项目根目录的 `promo.json`（服务商链接、介绍、优点、注意事项），改完重新构建。fork 后可以改成你自己的；把 `providers` 清空，网页上就不会出现推荐入口。
 
 ## 开发
 

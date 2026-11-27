@@ -48,6 +48,12 @@ describe('网页界面', () => {
     }
   });
 
+  test('页面拿得到推荐内容（打包在程序里）', async () => {
+    const { promo } = await ui.state();
+    const raw = JSON.parse(readFileSync(new URL('../promo.json', import.meta.url), 'utf8'));
+    assert.deepEqual(promo.providers.map((p) => p.url), raw.providers.map((p) => p.url));
+  });
+
   test('接口要令牌；来源和 Host 不对一律拒绝', async () => {
     assert.equal((await ui.api('/api/state', undefined, { token: undefined })).status, 401);
     assert.equal((await ui.api('/api/state', undefined, { token: '0'.repeat(48) })).status, 401);

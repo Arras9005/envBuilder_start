@@ -9,6 +9,7 @@ import ConfirmDialog from './components/ConfirmDialog.vue';
 import ConnectView from './components/ConnectView.vue';
 import KeysDialog from './components/KeysDialog.vue';
 import ProgressView from './components/ProgressView.vue';
+import PromoView from './components/PromoView.vue';
 import ServerList from './components/ServerList.vue';
 import ToastHost from './components/ToastHost.vue';
 import WelcomeView from './components/WelcomeView.vue';
@@ -16,11 +17,11 @@ import WorkbenchView from './components/WorkbenchView.vue';
 import { isLive, serverKey } from './servers.js';
 
 const hasToken = initToken();
-/** /api/state 的结果：{ version, servers, computerName, sessions } */
+/** /api/state 的结果：{ version, servers, computerName, sessions, promo } */
 const state = ref(null);
 const fatal = ref(hasToken ? null : '这个网页需要从黑窗口打开。请回到黑窗口，点它打印的地址，或重新运行启动命令。');
 const quitDone = ref(false);
-/** 在看哪一页：home（欢迎页或服务器列表）/ form / server（某一台的连接，带 id） */
+/** 在看哪一页：home（欢迎页或服务器列表）/ form / server（某一台的连接，带 id）/ promo（推荐页） */
 const route = ref({ name: 'home' });
 const busy = ref(false);
 const showKeys = ref(false);
@@ -46,6 +47,7 @@ const rows = computed(() => {
   return list;
 });
 
+const hasPromo = computed(() => (state.value?.promo?.providers.length ?? 0) > 0);
 const current = computed(() => (route.value.name === 'server' ? sessions.value.find((s) => s.id === route.value.id) ?? null : null));
 const saved = computed(() => rows.value.find((row) => row.id === draftKey()));
 
@@ -57,12 +59,18 @@ const view = computed(() => {
   if (phase === 'connecting' || phase === 'confirm' || phase === 'conflict') return 'progress';
   if (phase && phase !== 'failed') return 'workbench';
   if (route.value.name === 'form') return 'form';
+  if (route.value.name === 'promo' && hasPromo.value) return 'promo';
   return rows.value.length ? 'list' : 'welcome';
 });
 const viewKey = computed(() => (view.value === 'progress' || view.value === 'workbench' ? `${view.value}-${route.value.id}` : view.value));
 
 function home() {
   route.value = { name: 'home' };
+  showKeys.value = false;
+}
+
+function showPromo() {
+  route.value = { name: 'promo' };
   showKeys.value = false;
 }
 
@@ -215,7 +223,7 @@ async function quit() {
         <span>连接工作台</span>
       </button>
       <span class="grow" />
-      <AppMenu v-if="state && !quitDone && !fatal" :version="state.version" @quit="quit" />
+      <AppMenu v-if="state && !quitDone && !fatal" :version="state.version" :has-promo="hasPromo" @quit="quit" @promo="showPromo" />
     </header>
 
     <main class="main">
@@ -230,11 +238,12 @@ async function quit() {
             <h1 class="title">打不开</h1>
             <p class="lead sm">{{ fatal }}</p>
           </section>
-          <WelcomeView v-else-if="view === 'welcome'" @start="newServer" />
-          <ServerList v-else-if="view === 'list'" :rows="rows" @open="openRow" @edit="edit" @add="newServer" />
+          <WelcomeView v-else-if="view === 'welcome'" :has-promo="hasPromo" @start="newServer" @need="showPromo" />
+          <ServerList v-else-if="view === 'list'" :rows="rows" :has-promo="hasPromo" @open="openRow" @edit="edit" @add="newServer" @need="showPromo" />
           <template v-else-if="view !== 'loading'">
-            <div class="back-row"><button type="button" class="back" data-test="back" @click="home"><AppIcon name="chevron" class="rot-back" />{{ rows.length ? '我的服务器' : '返回' }}</button></div>
+            <div class="back-row" :class="{ wide: view === 'promo' }"><button type="button" class="back" data-test="back" @click="home"><AppIcon name="chevron" class="rot-back" />{{ rows.length ? '我的服务器' : '返回' }}</button></div>
             <ConnectView v-if="view === 'form'" :draft="draft" :multi="rows.some((row) => row !== saved)" :saved="!!saved" :has-key="!!saved?.hasKey" :busy="busy" @submit="connect" @forget="forget" />
+            <PromoView v-else-if="view === 'promo'" :promo="state.promo" @bought="newServer" />
             <ProgressView
               v-else-if="view === 'progress' && current"
               :session="current"

@@ -1,0 +1,32 @@
+{
+  "providers": [
+    {
+      "name": "千宿网络",
+      "url": "https://www.qsu.hk/aff/TBWHSPLV",
+      "note": "海外 VPS 服务商"
+    }
+  ],
+  "intro": "这是我目前找到的综合性价比最高的一家，只是个人推荐。用其他家的 VPS 也完全可以。",
+  "highlights": [
+    {
+      "icon": "tag",
+      "title": "性价比高",
+      "desc": "配置、IP、价格最均衡"
+    },
+    {
+      "icon": "globe",
+      "title": "多地区可选",
+      "desc": "香港、美国、日本都有"
+    },
+    {
+      "icon": "search",
+      "title": "先测再买",
+      "desc": "可先找客服要 IP 测速"
+    }
+  ],
+  "tips": [
+    "系统选 Ubuntu 22.04",
+    "买好后，在服务商后台找到 IP、SSH 端口（一般是 22）和 root 密码",
+    "工作台要先装到服务器上才能连接，装法问管理员"
+  ]
+}
