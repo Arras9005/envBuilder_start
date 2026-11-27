@@ -1,0 +1,66 @@
+/* 设计变量。深色跟随系统（prefers-color-scheme），不另做开关。 */
+:root {
+  color-scheme: light;
+  --font: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, "SFMono-Regular", "Noto Sans Mono CJK SC", ui-monospace, monospace;
+
+  --brand: #2456f5;
+  --brand-2: #5b3df5;
+  --brand-grad: linear-gradient(135deg, var(--brand), var(--brand-2));
+  --brand-soft: #eef2ff;
+  --brand-text: #2456f5;
+  --on-brand: #fff;
+
+  --bg: #f7f9fc;
+  --glow: #e3eaff;
+  --surface: #fff;
+  --sunken: #f8fafc;
+  --line: #e8edf5;
+  --line-strong: #d5dde9;
+  --text: #0f172a;
+  --text-2: #4b5a72;
+  --text-3: #7d8ba1;
+
+  --ok: #059669; --ok-soft: #ecfdf5; --ok-line: #a7f3d0;
+  --warn: #b45309; --warn-soft: #fffbeb; --warn-line: #fde68a;
+  --bad: #dc2626; --bad-soft: #fef2f2; --bad-line: #fecaca;
+  --idle: #64748b; --idle-soft: #f1f5f9;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 40px rgba(15, 23, 42, 0.06);
+  --shadow-row: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
+  --shadow-row-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 16px 36px rgba(15, 23, 42, 0.09);
+  --shadow-brand: 0 8px 24px rgba(36, 86, 245, 0.28);
+  --shadow-pop: 0 16px 48px rgba(15, 23, 42, 0.16);
+  --focus-ring: 0 0 0 4px rgba(36, 86, 245, 0.14);
+
+  --r-btn: 14px;
+  --r-input: 12px;
+  --r-card: 20px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --brand-soft: rgba(99, 120, 255, 0.14);
+    --brand-text: #8ea6ff;
+    --bg: #0b1020;
+    --glow: #17204a;
+    --surface: #121a2e;
+    --sunken: #0f1628;
+    --line: #222c44;
+    --line-strong: #2f3b58;
+    --text: #e8edf7;
+    --text-2: #aab6c8;
+    --text-3: #7f8da3;
+    --ok: #34d399; --ok-soft: rgba(16, 185, 129, 0.14); --ok-line: rgba(52, 211, 153, 0.3);
+    --warn: #fbbf24; --warn-soft: rgba(245, 158, 11, 0.12); --warn-line: rgba(245, 158, 11, 0.35);
+    --bad: #f87171; --bad-soft: rgba(239, 68, 68, 0.12); --bad-line: rgba(239, 68, 68, 0.35);
+    --idle: #94a3b8; --idle-soft: rgba(148, 163, 184, 0.12);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 40px rgba(0, 0, 0, 0.35);
+    --shadow-row: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+    --shadow-row-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 16px 36px rgba(0, 0, 0, 0.4);
+    --shadow-brand: 0 8px 24px rgba(60, 80, 245, 0.35);
+    --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.5);
+    --focus-ring: 0 0 0 4px rgba(120, 140, 255, 0.22);
+  }
+}

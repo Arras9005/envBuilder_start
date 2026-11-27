@@ -1,0 +1,72 @@
+/**
+ * 端口规则，和管理页面、原来的连接脚本一致。
+ * - 端口组 g（0 到 3）：工作区端口 6768+1000g 到 6775+1000g，管理页面 6779+1000g；
+ * - 远程桌面 33890 到 33897、浏览器桌面（noVNC）35890 到 35897 不分组；
+ * - 本机端口必须等于服务器端口（访问链接里的端口是固定的）。
+ */
+import net from 'node:net';
+
+/** 管理页面只认这 10 个本机端口上的小接口 */
+export const BRIDGE_FIRST = 6788;
+export const BRIDGE_LAST = 6797;
+
+const RDP_FIRST = 33890;
+const RDP_LAST = 33897;
+const NOVNC_FIRST = 35890;
+const NOVNC_LAST = 35897;
+
+export function portRules(group) {
+  const wsMin = 6768 + 1000 * group;
+  const wsMax = wsMin + 7;
+  const isWorkspace = (p) => p >= wsMin && p <= wsMax;
+  const isRdp = (p) => p >= RDP_FIRST && p <= RDP_LAST;
+  const isNovnc = (p) => p >= NOVNC_FIRST && p <= NOVNC_LAST;
+  return {
+    manage: 6779 + 1000 * group,
+    canTunnel: (p) => isWorkspace(p) || isRdp(p) || isNovnc(p),
+    canBrowse: (p) => isWorkspace(p) || isNovnc(p),
+    /** 一套工作区在浏览器里的两个端口：工作区页面和它的浏览器桌面 */
+    pairOf(port) {
+      const own = isNovnc(port) ? wsMin + (port - NOVNC_FIRST) : port;
+      return { own, novnc: NOVNC_FIRST + (own - wsMin) };
+    },
+    tunnelScope: `这里只能开关工作区的隧道（${wsMin} 到 ${wsMax}）、它们的远程桌面隧道（${RDP_FIRST} 到 ${RDP_LAST}）和浏览器桌面的隧道（${NOVNC_FIRST} 到 ${NOVNC_LAST}）`,
+    browserScope: `专用浏览器只能打开工作区的页面（${wsMin} 到 ${wsMax}）和浏览器桌面（${NOVNC_FIRST} 到 ${NOVNC_LAST}）`,
+  };
+}
+
+/** 所有端口组里可能要转发的全部端口：免密码钥匙只许转发到这些 */
+export function forwardPorts() {
+  const range = (first, count) => Array.from({ length: count }, (_, i) => first + i);
+  return [
+    ...[0, 1, 2, 3].flatMap((group) => [...range(6768 + 1000 * group, 8), 6779 + 1000 * group]),
+    ...range(RDP_FIRST, 8),
+    ...range(NOVNC_FIRST, 8),
+  ];
+}
+
+/** 本机这个端口上是不是已经有程序在听。只靠「能不能监听」查不出来：Windows、macOS 上别人听着所有地址时照样能监听回环。 */
+export function portAnswers(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    const done = (value) => {
+      socket.destroy();
+      resolve(value);
+    };
+    socket.setTimeout(1000, () => done(false));
+    // 端口在系统的临时端口范围里时，偶尔会自己连上自己，那不算被占用
+    socket.once('connect', () => done(socket.localPort !== port));
+    socket.once('error', () => done(false));
+  });
+}
+
+/** 只监听本机回环 */
+export function listenLocal(server, port) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen({ host: '127.0.0.1', port }, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+}
