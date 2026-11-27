@@ -14,8 +14,9 @@
  *   可选：down(原因) / waiting(毫秒) / attemptFailed(错误, 次数) / up() / keyState(下次能不能免密码)
  *   同时连几台时（网页界面）：claim(端口组) → 能不能占这一组本机端口；holderOf(本机端口) → 占着它的另一台叫什么
  *
- * 用免密码钥匙登录、电脑上有系统 ssh（options.sshBin）时，转发改走系统 ssh（openssh.js），ssh2 这条连接仍然留着：
- * 认端口组、管理钥匙、发现断线重连都靠它，系统 ssh 不通时新连接也退回它。
+ * 用免密码钥匙登录、电脑上有系统 ssh（options.sshBin）时，用户开的隧道交给系统 ssh 直接听（openssh.js、tunnels.js），
+ * 和安装面板一样，本程序不经手数据。ssh2 这条连接仍然留着：管理页面的隧道、认端口组、管理钥匙、发现断线重连都靠它，
+ * 系统 ssh 用不了时隧道也退回它。
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ import { createBridge, listenBridge } from './bridge.js';
 import { createIsolatedBrowser } from './browser.js';
 import { TUNNEL_USER, enableKey, listKeys, revokeKeys } from './keys.js';
 import { Link } from './link.js';
-import { startSocks } from './openssh.js';
+import { startForward } from './openssh.js';
 import { BRIDGE_FIRST, BRIDGE_LAST, portRules } from './ports.js';
 import { checkForward, holdSession, inspectKey, openConnection, probeHostKey } from './ssh.js';
 import { Tunnels, findHint } from './tunnels.js';
@@ -72,9 +73,10 @@ export class Session {
   #auth = null;
   /** 现在是不是用免密码钥匙登录 */
   #usingKey = false;
-  /** 系统 ssh 的 SOCKS 转发（openssh.js），没有就是 null */
-  #socks = null;
-  #socksRestarts = 0;
+  /** 核对过指纹的主机公钥（给系统 ssh 用） */
+  #hostKey = null;
+  /** 系统 ssh 连续起不来的次数：到了上限这次连接就不再试（重连后重新算） */
+  #directFailures = 0;
   /** 已经在窗口里说过的话：重连时不重复说 */
   #notes = new Set();
   /** 占下了哪一组本机端口 */
@@ -123,7 +125,7 @@ export class Session {
       const conn = await openConnection(login, auth, this.timing);
       conn.viaPassword = withPassword;
       if (!(await holdSession(conn)) && !conn.isClosed) view.log('提示：服务器不让开会话，远程桌面可能不太跟手。');
-      this.#startSocks(conn);
+      if (conn.hostKey) this.#hostKey = conn.hostKey;
       return conn;
     };
     this.#conn = await this.#login(auth, connect);
@@ -143,7 +145,7 @@ export class Session {
     }
     if (auto) await this.#openLocal(target.group);
     if (options.saveKey && auth.password !== undefined) await this.#saveKey(auth);
-    if (!this.#usingKey && options.sshBin) this.#note('没开「下次不用输密码」：转发用的是内置的 ssh2。开了之后改走电脑自带的 ssh。');
+    if (!this.#usingKey && options.sshBin) this.#note('没开「下次不用输密码」：隧道用的是内置的 ssh2。开了之后改由电脑自带的 ssh 直接转发。');
 
     this.#link = new Link({
       timing: this.timing,
@@ -163,7 +165,11 @@ export class Session {
       },
       onWait: (ms) => view.waiting?.(ms),
       onAttemptFailed: (error, count) => view.attemptFailed?.(error, count),
-      onUp: () => view.up?.(),
+      onUp: () => {
+        view.up?.();
+        this.#directFailures = 0;
+        this.#tunnels.retryDirect();
+      },
       onFatal: (error) => view.fatal(error),
     });
     this.#link.watch(this.#conn);
@@ -223,7 +229,6 @@ export class Session {
   }
 
   #release() {
-    this.#stopSocks();
     this.#link?.stop();
     this.#conn?.end();
     this.#bridge?.close();
@@ -251,7 +256,8 @@ export class Session {
     let prohibitedNoted = false;
     this.#tunnels = new Tunnels({
       connection: () => this.#link?.connection ?? null,
-      socks: () => this.#socks?.port ?? null,
+      direct: () => this.#directStarter(),
+      onDirect: (event, port, localPort, reason) => this.#directEvent(event, port, localPort, reason),
       holderOf: (port) => this.view.holderOf?.(port),
       onForwardError: (error) => {
         if (error.reason !== 1 || prohibitedNoted) return;
@@ -356,7 +362,7 @@ export class Session {
       this.#usingKey = true;
       view.log(`已开启免密码：服务器上记作「${computer.name}」，下次连这台不用输密码。`);
       view.keyState?.(true);
-      this.#startSocks(this.#conn);
+      this.#tunnels?.retryDirect();
     } catch (error) {
       this.#check();
       view.warn(`没能开启免密码，下次还要输密码。${error.message}`);
@@ -365,7 +371,6 @@ export class Session {
 
   /** 钥匙不认了：删掉本机这份，改回用密码 */
   #forgetKey(auth) {
-    this.#stopSocks();
     this.store.dropKey(this.target);
     this.#usingKey = false;
     delete auth.privateKey;
@@ -378,54 +383,35 @@ export class Session {
     this.view.log(text);
   }
 
-  #stopSocks() {
-    this.#socks?.stop();
-    this.#socks = null;
-  }
-
-  /** 给这条 ssh2 连接配一个系统 ssh 的 SOCKS 转发。连接断了它跟着停，重连后再配新的 */
-  #startSocks(conn) {
+  /** 现在能用系统 ssh 就返回「起一个 ssh -L」的函数，不能用返回 null */
+  #directStarter() {
     const { sshBin } = this.options;
     const privateKey = this.#auth?.privateKey;
-    if (!sshBin || !this.#usingKey || !privateKey || !conn?.hostKey || conn.isClosed || this.#closed) return;
-    this.#stopSocks();
-    const socks = startSocks({
+    if (!sshBin || !this.#usingKey || !privateKey || !this.#hostKey || this.#closed || this.#directFailures >= 2) return null;
+    return (localPort, remotePort) => startForward({
       sshBin,
       dir: join(this.store.dir, 'openssh'),
       target: { host: this.target.host, port: this.target.port, user: TUNNEL_USER },
       privateKey,
-      hostKey: conn.hostKey,
-      readyTimeout: this.timing.socksReady,
+      hostKey: this.#hostKey,
+      localPort,
+      remotePort,
+      readyTimeout: this.timing.sshReady,
     });
-    this.#socks = socks;
-    const current = () => this.#socks === socks;
-    conn.once('close', () => {
-      if (current()) this.#stopSocks();
-      else socks.stop();
-    });
-    let readyAt = 0;
-    socks.ready.then(() => {
-      if (!current()) return;
-      readyAt = Date.now();
-      this.#note(`转发走电脑自带的 ssh（${sshBin}）。`);
-    }, (error) => {
-      if (!current()) return;
-      this.#socks = null;
-      if (!conn.isClosed && !this.#closed) this.#note(`电脑自带的 ssh 没连上（${error.message}），转发用内置的 ssh2。`);
-    });
-    // 用着用着退出了：新连接先走 ssh2，过一会儿再起一个。稳定用过一分钟才清零重试次数，
-    // 免得「一连上就退出」的情况每 3 秒起一个 ssh 没完没了；连续几次就不再试，等下次重连
-    socks.onExit((reason, wasUsable) => {
-      if (!current() || !wasUsable) return;
-      this.#socks = null;
-      this.#note(`电脑自带的 ssh 断开了（${reason}），新的连接先走内置的 ssh2。`);
-      if (Date.now() - readyAt >= 60000) this.#socksRestarts = 0;
-      if (this.#socksRestarts >= 3) return;
-      this.#socksRestarts += 1;
-      setTimeout(() => {
-        if (!this.#socks && !conn.isClosed && !this.#closed) this.#startSocks(conn);
-      }, 3000).unref();
-    });
+  }
+
+  /** 每个隧道走哪条路，在窗口里写清楚（用户反馈「重不重」时，一看就知道测的是哪条路） */
+  #directEvent(event, port, localPort, reason) {
+    const name = `${this.rules?.labelOf(port) ?? '隧道'} ${localPort}`;
+    if (event === 'up') {
+      this.#directFailures = 0;
+      this.view.log(`${name}：电脑自带的 ssh 直接转发（${this.options.sshBin}），本程序不经手数据。`);
+    } else if (event === 'failed') {
+      this.#directFailures += 1;
+      this.view.log(`${name}：电脑自带的 ssh 没连上（${reason}），这个隧道用内置的 ssh2。`);
+    } else {
+      this.view.log(`${name}：电脑自带的 ssh 断开了（${reason}），先由内置的 ssh2 接着转，过一会儿再交回给它。`);
+    }
   }
 
   async #login(auth, connect) {

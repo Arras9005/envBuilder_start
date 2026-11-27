@@ -18,6 +18,8 @@ export const DEFAULT_TIMING = {
   keepaliveMisses: 3,
   delays: [2000, 5000, 10000, 20000, 30000, 60000],
   stable: 60000,
+  /** 系统 ssh 登录好、开始听本机端口最多等这么久，过了就退回 ssh2（管理页面开隧道的请求 20 秒超时） */
+  sshReady: 12000,
 };
 
 export const NETWORK_HINT = '多半是这台电脑到服务器的网络有问题：换手机热点试一下；还不行就请管理员确认服务器在运行。';

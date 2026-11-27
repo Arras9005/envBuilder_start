@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { sshFiles } from './openssh.js';
+import { dropKeyCopies } from './openssh.js';
 
 const MAX_SERVERS = 100;
 
@@ -124,11 +124,7 @@ export class Store {
   dropKey(target) {
     rmSync(this.#keyFile(target), { force: true });
     // 给系统 ssh 用的副本（openssh.js 平时用完就删，这里保险再删一次）
-    try {
-      rmSync(sshFiles(join(this.dir, 'openssh'), target).keyFile, { force: true });
-    } catch {
-      // 没有就算了
-    }
+    dropKeyCopies(join(this.dir, 'openssh'), target);
   }
 
   /** 忘掉一台：地址、钥匙、记录的指纹（同一个地址和端口没有别的记录在用时） */
