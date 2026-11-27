@@ -2,9 +2,10 @@ import { parseArgs } from 'node:util';
 
 export class UsageError extends Error {}
 
-export const HELP = `用法：npx envbuilder-start              打开网页界面，在页面里填服务器信息
-      npx envbuilder-start [用户@]服务器地址[:SSH端口] [选项]
-                                        不用网页，全程在这个窗口里完成
+export const HELP = `用法：npx -y envbuilder-start@latest
+          打开网页界面，在页面里填服务器信息（每次都用这条命令，启动的就是最新版）
+      npx -y envbuilder-start@latest [用户@]服务器地址[:SSH端口] [选项]
+          不用网页，全程在这个窗口里完成
 
 选项：
       --cli                 不写地址、也不用网页：在窗口里连上次的服务器
@@ -20,7 +21,7 @@ export const HELP = `用法：npx envbuilder-start              打开网页界�
   -v, --version             显示版本
   -h, --help                显示这段说明
 
-例子：npx envbuilder-start 203.0.113.10:2222`;
+例子：npx -y envbuilder-start@latest 203.0.113.10:2222`;
 
 /** 「地址」「地址:端口」「用户@地址:端口」「[IPv6]:端口」 */
 export function parseAddress(text) {

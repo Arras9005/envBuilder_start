@@ -2,40 +2,104 @@
 
 打开一个网页，填上服务器地址和密码，就能进入隔离工作区的工作台。它在你的电脑上登录服务器、开好隧道，**断线会自动重连**。
 
-支持 Windows、macOS、Linux。
+支持 Windows 和 macOS（Linux 也能用，和 Mac 一样在终端里运行）。
 
-## 需要什么
-
-- [Node.js](https://nodejs.org) 20 或更新版本（装 LTS 版即可）。不需要另外装 SSH 客户端。
-- 管理员给你的：服务器地址、SSH 端口、登录密码，最好还有服务器指纹。
-
-## 用法
-
-打开终端（Windows 用「命令提示符」或「终端」），执行：
+**启动命令只有这一条，以后每次都用它，启动的就是最新版：**
 
 ```bash
-npx -y envbuilder-start@0.2.0
+npx -y envbuilder-start@latest
 ```
 
-浏览器会打开一个页面：
+第一次用之前要先装 Node.js，见「[第一次用：装 Node.js](#第一次用装-nodejs只要一次)」。
+
+## 要准备什么
+
+- 这台电脑上装好 [Node.js](https://nodejs.org) 20 或更新版本。不需要另外装 SSH 客户端。
+- 管理员给你的：服务器地址、SSH 端口、登录密码，最好还有服务器指纹。
+
+## 第一次用：装 Node.js（只要一次）
+
+### Windows
+
+1. 打开 <https://nodejs.org>，下载 **LTS** 版的 Windows 安装包（文件名以 `.msi` 结尾）。
+2. 双击运行，一路点「Next」，最后点「Install」。中间有一页问要不要装「Tools for Native Modules」，**不用勾**。
+3. 装完以后，已经开着的「命令提示符」窗口要关掉重开，才认得新装的 Node.js。
+
+### Mac
+
+1. 打开 <https://nodejs.org>，下载 **LTS** 版的 macOS 安装包（文件名以 `.pkg` 结尾；M 系列芯片和 Intel 芯片都用这一个）。
+2. 双击运行，一路点「继续」，最后输入开机密码。用 Homebrew 的也可以直接 `brew install node`。
+3. 装完以后，已经开着的「终端」要完全退出（按 command + Q）再打开。
+
+### 装好了没有
+
+在命令提示符（Windows）或终端（Mac）里输入 `node -v`，回车。显示 `v20` 或更大的数字就对了。
+
+nodejs.org 打不开或下载很慢：到镜像 <https://registry.npmmirror.com/binary.html?path=node/> 下载。进入 `latest-v26.x/` 这样的文件夹（选数字最大的偶数），Windows 下载 `x64.msi` 结尾的，Mac 下载 `.pkg` 结尾的，都选版本号最大的那个。
+
+## 启动
+
+### Windows
+
+1. 按键盘上的 **Win + R**，输入 `cmd`，回车，打开「命令提示符」。
+2. 把下面这行粘贴进去（按 Ctrl + V，不行就在窗口里单击右键），回车：
+
+   ```bat
+   npx -y envbuilder-start@latest
+   ```
+
+3. 窗口里出现 `envbuilder-start 0.2.0 已启动`（数字是当时的最新版本），浏览器会自动打开页面。第一次要下载，多等一会儿。
+
+请用「命令提示符」，不要用 PowerShell：PowerShell 可能提示「禁止运行脚本」。一定要用 PowerShell，就把命令开头的 `npx` 换成 `npx.cmd`。
+
+退出：在窗口里按 **Ctrl + C**，或者直接关掉窗口。
+
+### Mac
+
+1. 按 **command + 空格**，输入「终端」（或 `terminal`），回车，打开「终端」。
+   也可以在「访达 → 应用程序 → 实用工具」里找到「终端」。
+2. 把下面这行粘贴进去（按 command + V），回车：
+
+   ```bash
+   npx -y envbuilder-start@latest
+   ```
+
+3. 窗口里出现 `envbuilder-start 0.2.0 已启动`（数字是当时的最新版本），浏览器会自动打开页面。第一次要下载，多等一会儿。
+
+退出：在终端里按 **control + C**（是 control 键，不是 command），或者直接关掉终端窗口。
+
+### 运行命令的窗口要一直开着
+
+下面说的「黑窗口」就是你运行命令的那个窗口：Windows 的命令提示符，Mac 的终端（Mac 上可能是白底的，说的也是它）。
+
+**用工作台的时候，黑窗口要一直开着。** 关掉它（或按 Ctrl+C、在页面菜单里点「退出程序」），所有隧道都会断开。服务器上的工作区不受影响。网页不小心关了，用黑窗口里打印的地址重新打开。
+
+### 为什么每次都是最新版
+
+- 命令里的 `@latest` 让 npx 每次启动前先去 npm 查最新版本：有新版就先下载新版再启动；没有就直接用上次下载好的，不用重新下载。
+- 看现在用的是哪一版：黑窗口里 `envbuilder-start 0.2.0 已启动` 这一行，或者网页右上角的菜单。
+- 已经开着的黑窗口不会自己换成新版。想用新版，先退出，再运行一次同一条命令。
+- 不要在命令里写死版本号（例如 `@0.2.0`），那样就一直是那一版。也不要用 `npm install -g` 装，那样装的不会自己更新。
+
+### 下载很慢（国内网络）
+
+把命令换成这一条（Windows、Mac 都一样），以后每次都用它，同样是最新版：
+
+```bash
+npx -y --registry=https://registry.npmmirror.com envbuilder-start@latest
+```
+
+镜像会比 npm 晚一点：刚发布的新版本，可能要过几分钟到十几分钟才用得上。
+
+## 连上服务器
+
+浏览器打开页面以后：
 
 1. 点「开始连接」，填服务器地址、SSH 端口、密码（粘贴 `root@地址:端口` 会自动拆开）。
 2. 第一次连接会显示服务器指纹，和管理员给的核对一致后点「一致，继续」。
 3. 看到「工作台已就绪」，点「打开工作台」。
 
 默认勾着「记住这台服务器，下次不用输密码」：以后在首页点一下服务器就连上了（见下面「[下次不用输密码](#下次不用输密码)」）。端口组不用填，登录后自动识别。
-
-**那个黑窗口要一直开着。** 关掉它（或按 Ctrl+C、在页面菜单里点「退出程序」），所有隧道都会断开。服务器上的工作区不受影响。网页不小心关了，用黑窗口里打印的地址重新打开。
-
-### 下载很慢（国内网络）
-
-```bash
-npx -y --registry=https://registry.npmmirror.com envbuilder-start@0.2.0
-```
-
-### Windows PowerShell 提示「禁止运行脚本」
-
-把命令开头的 `npx` 换成 `npx.cmd`，或者改在「命令提示符」里运行。
 
 ## 有几台服务器
 
@@ -54,12 +118,12 @@ npx -y --registry=https://registry.npmmirror.com envbuilder-start@0.2.0
 命令后面写上服务器地址，就不打开网页界面，指纹和密码都在窗口里问：
 
 ```bash
-npx -y envbuilder-start@0.2.0 203.0.113.10:2222 --fingerprint SHA256:这里换成服务器的指纹
+npx -y envbuilder-start@latest 203.0.113.10:2222 --fingerprint SHA256:这里换成服务器的指纹
 ```
 
 管理员把指纹写进命令发给用户，用户就不用自己核对，指纹对不上时不会发送密码。指纹在服务器上这样查：`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
 
-连上次的服务器用 `npx -y envbuilder-start@0.2.0 --cli`。
+连上次的服务器用 `npx -y envbuilder-start@latest --cli`。
 
 ## 下次不用输密码
 
@@ -118,6 +182,12 @@ userdel -f envbuilder-tunnel && rm -rf /var/lib/envbuilder-tunnel   # 连账号�
 
 | 提示 | 怎么办 |
 |---|---|
+| Windows：「'npx' 不是内部或外部命令」<br>Mac：`command not found: npx` | 还没装 Node.js，或装完没重开窗口。装好后关掉窗口重新打开；Windows 还不行就重启电脑 |
+| 「因为在此系统上禁止运行脚本」 | 这是在 PowerShell 里运行的。按 Win + R 输入 `cmd` 换到命令提示符；或把 `npx` 换成 `npx.cmd` |
+| `EBADENGINE`，或者一启动就报错退出 | Node.js 太旧。`node -v` 看一下，低于 v20 就到 nodejs.org 装新的 LTS 版 |
+| Mac：`EACCES`、`permission denied` | 以前用 `sudo` 运行过 npm，缓存目录归了 root。在终端执行 `sudo chown -R $(whoami) ~/.npm`，输入开机密码，再运行启动命令 |
+| `npm notice New major version of npm available` | npm 自己的更新提示，不用管，也不用照着做 |
+| 版本号不是最新 | 看命令里写的是不是 `@latest`；用国内镜像的，过一会儿再试 |
 | 端口连上了，但 SSH 握手没完成 | 多半是网络问题。换手机热点试；还不行请管理员确认服务器在运行 |
 | 服务器上没有找到工作台 | 管理页面服务没在运行，联系管理员 |
 | 服务器不认这台电脑的钥匙了 | 钥匙被撤销了。输密码连一次 |
@@ -169,7 +239,11 @@ npm pack          # 看看发出去的包里有什么
 1. `npm view envbuilder-start`：提示 404 说明名字还没人用；被占用就在 `package.json` 里换名字（`name` 和 `bin` 两处），或用 `@你的账号/envbuilder-start`。
 2. npm 账号开启两步验证。这个工具会经手服务器密码，账号被盗的后果很严重。
 3. `npm test` 通过后：`npm login`，`npm publish --access public`。
-4. 以后每次发布先改版本号（`npm version patch`），并更新本文件命令里的版本号。给用户的命令固定写版本号。
+4. 以后每次发布先改版本号（`npm version patch`），`npm test` 通过再 `npm publish`。给用户的命令写的是 `@latest`，**发出去以后，用户下次启动就是新版**，本文件里的命令不用改。
+5. 想先自己试、不让用户用上：`npm publish --tag next`，这样不会变成 latest；自己用 `npx -y envbuilder-start@next` 试，没问题再 `npm dist-tag add envbuilder-start@新版本 latest`。
+6. 发出去发现有问题：`npm dist-tag add envbuilder-start@上一个版本 latest`，用户下次启动就回到上一版；修好后再发新版本。
+
+用户每次启动都自动换成最新版，所以 npm 账号能发什么，所有用户的电脑上就会跑什么。两步验证一定要开，发布前一定跑完测试。
 
 ## 许可证
 
