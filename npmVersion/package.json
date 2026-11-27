@@ -1,6 +1,6 @@
 {
   "name": "envbuilder-start",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "在浏览器里填上服务器信息就能打开工作台：本机开隧道，断线自动重连。",
   "keywords": [
     "ssh",
