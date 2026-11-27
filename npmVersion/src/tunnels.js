@@ -2,8 +2,10 @@
  * 本机端口 → SSH 连接 → 服务器回环上的同一个端口（远程桌面的本机端口可能换一个）。
  * 本机监听和 SSH 连接分开管：断线重连期间监听一直在（页面里的开关状态不丢，端口也不会被别的程序占走），
  * 只是新来的连接会立刻被关掉。
+ * 电脑自带的 ssh 开好了 SOCKS（openssh.js）时，新来的连接经它走；它不通就照旧走 ssh2。
  */
 import net from 'node:net';
+import { socksConnect } from './openssh.js';
 import { listenLocal, localCandidates, portAnswers } from './ports.js';
 
 export const DOWN_NOTE = '和服务器的连接断开了，正在自动重连。';
@@ -42,17 +44,43 @@ function join(socket, channel) {
   channel.pipe(socket);
 }
 
+/** 同上，另一头是本机经 SOCKS 连到系统 ssh 的套接字 */
+function joinSockets(socket, remote) {
+  remote.on('error', () => socket.destroy());
+  if (socket.destroyed) {
+    remote.destroy();
+    return;
+  }
+  socket.once('close', () => {
+    if (remote.writableEnded && !remote.writableFinished) remote.once('finish', () => remote.destroy());
+    else remote.destroy();
+  });
+  remote.once('close', () => {
+    const drop = () => setTimeout(() => socket.destroy(), 1000).unref();
+    if (socket.writableFinished) return drop();
+    socket.once('finish', drop);
+    if (!socket.writableEnded) socket.end();
+  });
+  socket.pipe(remote);
+  remote.pipe(socket);
+}
+
 export class Tunnels {
   #forwards = new Map(); // 服务器端口 => { server, localPort, managed, sockets }
   #pending = new Map();
   #closed = false;
   #connection;
+  #socks;
   #onForwardError;
   #holderOf;
 
-  /** connection()：当前可用的 SSH 连接，断线时返回 null；holderOf(本机端口)：占着它的另一台服务器叫什么 */
-  constructor({ connection, onForwardError = () => {}, holderOf = () => null }) {
+  /**
+   * connection()：当前可用的 SSH 连接，断线时返回 null；socks()：系统 ssh 开着的 SOCKS 端口，没有返回 null；
+   * holderOf(本机端口)：占着它的另一台服务器叫什么
+   */
+  constructor({ connection, socks = () => null, onForwardError = () => {}, holderOf = () => null }) {
     this.#connection = connection;
+    this.#socks = socks;
     this.#onForwardError = onForwardError;
     this.#holderOf = holderOf;
   }
@@ -96,6 +124,17 @@ export class Tunnels {
     socket.once('close', () => sockets.delete(socket));
     socket.on('error', () => {});
     socket.setNoDelay(true);
+    const socks = this.#connection() ? this.#socks() : null;
+    if (!socks) return this.#viaSsh2(socket, port);
+    socksConnect(socks, port).then(
+      (remote) => joinSockets(socket, remote),
+      () => {
+        if (!socket.destroyed) this.#viaSsh2(socket, port); // 系统 ssh 刚好没了：这一条改走 ssh2
+      },
+    );
+  }
+
+  #viaSsh2(socket, port) {
     const conn = this.#connection();
     if (!conn) {
       socket.destroy();

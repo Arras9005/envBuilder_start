@@ -18,6 +18,9 @@ export const HELP = `用法：npx -y envbuilder-start@latest
       --fingerprint <指纹>  管理员给的服务器指纹（SHA256:…），对不上就不连接
       --reset-host-key      服务器重装过：忘掉以前记录的指纹
       --no-browser          不自动打开浏览器
+      --tunnel <ssh2|openssh>
+                            转发走内置的 ssh2，还是电脑自带的 ssh。不写：开了免密码、
+                            电脑上有 ssh 就用它，否则用 ssh2（用来对比哪个顺）
   -v, --version             显示版本
   -h, --help                显示这段说明
 
@@ -66,6 +69,7 @@ export function parseCommand(argv) {
         fingerprint: { type: 'string' },
         'reset-host-key': { type: 'boolean' },
         'no-browser': { type: 'boolean' },
+        tunnel: { type: 'string' },
         // 下面两个只给测试和排查用
         'bridge-port': { type: 'string' },
         'manage-port': { type: 'string' },
@@ -87,6 +91,9 @@ export function parseCommand(argv) {
   if (values.fingerprint !== undefined && !/^SHA256:[A-Za-z0-9+/]{43}=?$/.test(values.fingerprint)) {
     throw new UsageError('指纹的格式应该是 SHA256: 后面跟 43 个字符。');
   }
+  if (values.tunnel !== undefined && values.tunnel !== 'ssh2' && values.tunnel !== 'openssh') {
+    throw new UsageError('--tunnel 只能是 ssh2 或 openssh。');
+  }
   const optionalPort = (name) => (values[name] === undefined ? undefined : number(values[name], 1, 65535, `--${name} 不对。`));
   return {
     help: !!values.help,
@@ -98,6 +105,7 @@ export function parseCommand(argv) {
     fingerprint: values.fingerprint?.replace(/=$/, ''),
     resetHostKey: !!values['reset-host-key'],
     noBrowser: !!values['no-browser'],
+    tunnel: values.tunnel,
     bridgePort: optionalPort('bridge-port'),
     managePort: optionalPort('manage-port'),
   };

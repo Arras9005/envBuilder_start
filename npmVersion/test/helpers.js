@@ -125,10 +125,12 @@ export class FakeServer {
     this.logins = 0;
     this.commands = [];
     this.forwards = [];
+    /** 每次转发是哪个客户端开的（SSH 版本串里的软件名，例如 OpenSSH_8.9p1、ssh2js1.17.0） */
+    this.forwardsBy = [];
   }
 
   async start(port = this.port ?? 0) {
-    this.server = new Server({ hostKeys: [this.key.private] }, (client) => this.#serve(client));
+    this.server = new Server({ hostKeys: [this.key.private] }, (client, info) => this.#serve(client, info));
     // 自己监听 TCP，好控制每条连接（断开、装死）
     this.tcp = net.createServer((socket) => {
       this.sockets.add(socket);
@@ -142,7 +144,8 @@ export class FakeServer {
     return this;
   }
 
-  #serve(client) {
+  #serve(client, info) {
+    const software = info?.header?.versions?.software ?? '';
     this.clients.add(client);
     client.on('close', () => {
       this.clients.delete(client);
@@ -192,6 +195,7 @@ export class FakeServer {
     });
     client.on('tcpip', (accept, reject, info) => {
       this.forwards.push(info.destPort);
+      this.forwardsBy.push(software);
       if (this.only && !this.only.includes(info.destPort)) return reject();
       if (restricted && !restricted.includes(`permitopen="${info.destIP}:${info.destPort}"`)) return reject();
       const upstream = net.connect({ host: '127.0.0.1', port: info.destPort + OFFSET, allowHalfOpen: true });
@@ -254,7 +258,8 @@ export function tempDir() {
 
 export function run(args, { home, env = {}, timing = FAST, command = process.execPath, prefix = [CLI] } = {}) {
   const proc = spawn(command, [...prefix, ...args], {
-    env: { ...process.env, ENVBUILDER_START_HOME: home, ENVBUILDER_START_TIMING: JSON.stringify(timing), ...env },
+    // 默认不用系统 ssh（只走 ssh2），系统 ssh 那条路在 openssh.test.js 里专门测
+    env: { ...process.env, ENVBUILDER_START_HOME: home, ENVBUILDER_START_TIMING: JSON.stringify(timing), ENVBUILDER_START_SSH: 'none', ...env },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let output = '';

@@ -10,6 +10,7 @@ import assets from 'virtual:web-assets';
 import promoFile from '../promo.json';
 import { HELP, UsageError, parseAddress, parseCommand, resolveTarget } from './args.js';
 import { openDefaultBrowser } from './browser.js';
+import { findSsh } from './openssh.js';
 import { parsePromo } from './promo.js';
 import { CANCELLED, createPrompt } from './prompt.js';
 import { Fail, RETRYABLE, Session } from './session.js';
@@ -42,7 +43,7 @@ async function ask(read) {
 }
 
 async function runUi(options, { store, timing }) {
-  const controller = new Controller({ store, timing, log, options: { bridgePort: options.bridgePort, managePort: options.managePort } });
+  const controller = new Controller({ store, timing, log, options: { bridgePort: options.bridgePort, managePort: options.managePort, sshBin: options.sshBin } });
   const token = randomBytes(24).toString('hex');
   const server = createUiServer({
     token, version: VERSION, controller, store, assets, promo: parsePromo(promoFile),
@@ -120,6 +121,10 @@ async function main(argv) {
   const options = parseCommand(argv);
   if (options.help) return say(HELP);
   if (options.version) return say(VERSION);
+
+  // 转发默认走电脑自带的 ssh（找得到、并且用免密码钥匙登录时，见 openssh.js）；--tunnel ssh2 只用内置的
+  options.sshBin = options.tunnel === 'ssh2' ? null : findSsh();
+  if (options.tunnel === 'openssh' && !options.sshBin) throw new UsageError('指定了 --tunnel openssh，但这台电脑上没有找到 ssh。');
 
   // ENVBUILDER_START_TIMING 只给测试用：缩短超时和重连间隔
   const timing = { ...DEFAULT_TIMING, ...JSON.parse(process.env.ENVBUILDER_START_TIMING || '{}') };

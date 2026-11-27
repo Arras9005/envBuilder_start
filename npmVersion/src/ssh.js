@@ -110,7 +110,8 @@ export async function probeHostKey(target, timing = DEFAULT_TIMING) {
 
 /**
  * 登录。auth：{ fingerprint, password } 或 { fingerprint, privateKey, passphrase }。
- * 返回的连接上：conn.lastError 是最近一次错误，conn.isClosed 表示已经断了（可能在返回之后马上发生）。
+ * 返回的连接上：conn.lastError 是最近一次错误，conn.isClosed 表示已经断了（可能在返回之后马上发生），
+ * conn.hostKey 是核对过指纹的那把主机公钥（base64，给系统 ssh 的 known_hosts 用）。
  */
 export async function openConnection(target, auth, timing = DEFAULT_TIMING) {
   const socket = await dial(target, timing.tcp);
@@ -119,6 +120,7 @@ export async function openConnection(target, auth, timing = DEFAULT_TIMING) {
     let shook = false;
     let settled = false;
     let wrongKey = null;
+    let hostKey = null;
     const fail = (error) => {
       if (settled) return;
       settled = true;
@@ -139,6 +141,7 @@ export async function openConnection(target, auth, timing = DEFAULT_TIMING) {
     conn.once('ready', () => {
       if (settled) return;
       settled = true;
+      conn.hostKey = hostKey;
       resolve(conn);
     });
     if (auth.password !== undefined) {
@@ -154,7 +157,10 @@ export async function openConnection(target, auth, timing = DEFAULT_TIMING) {
         algorithms: ALGORITHMS,
         hostVerifier: (key) => {
           const seen = fingerprintOf(key);
-          if (seen === auth.fingerprint) return true;
+          if (seen === auth.fingerprint) {
+            hostKey = key.toString('base64');
+            return true;
+          }
           wrongKey = seen;
           return false;
         },
