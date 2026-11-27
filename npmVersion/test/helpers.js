@@ -52,6 +52,8 @@ const STUBS = {
 export class FakeServer {
   constructor({ password = PASSWORD, key = makeKey(), userKey = null, keyboardOnly = false } = {}) {
     Object.assign(this, { password, key, userKey, keyboardOnly, pubkeyDisabled: false, scriptUid: 0 });
+    /** 给了就表示「这台服务器」只有这些端口上有东西（几台假服务器共用本机的回显服务时用来区分） */
+    this.only = null;
     this.tunnelClients = new Set();
     this.sandbox = null;
     this.fingerprint = fingerprintOf(key.parsed.getPublicSSH());
@@ -190,6 +192,7 @@ export class FakeServer {
     });
     client.on('tcpip', (accept, reject, info) => {
       this.forwards.push(info.destPort);
+      if (this.only && !this.only.includes(info.destPort)) return reject();
       if (restricted && !restricted.includes(`permitopen="${info.destIP}:${info.destPort}"`)) return reject();
       const upstream = net.connect({ host: '127.0.0.1', port: info.destPort + OFFSET, allowHalfOpen: true });
       upstream.once('error', () => reject());
@@ -319,25 +322,34 @@ export function call(method, path, { token, origin = ORIGIN, body, raw, type = '
   });
 }
 
-/** 不带地址启动（网页界面），返回调用接口用的几个函数 */
-export async function startUi(home, timing) {
-  const cli = run(['--no-browser', '--bridge-port', String(BRIDGE)], { home, timing });
+/** 要指明是哪个连接的接口：测试里不写 id 就用最后开始的那个 */
+const NEEDS_ID = new Set(['/api/confirm', '/api/password', '/api/switch', '/api/retry', '/api/keys', '/api/keys/revoke']);
+
+/** 不带地址启动（网页界面），返回调用接口用的几个函数。args：默认固定小接口端口，同时连几台时给 [] */
+export async function startUi(home, timing, args = ['--bridge-port', String(BRIDGE)]) {
+  const cli = run(['--no-browser', ...args], { home, timing });
   const [, url, port, token] = await cli.waitFor(/(http:\/\/127\.0\.0\.1:(\d+)\/#t=([0-9a-f]{48}))\n/);
   const origin = `http://127.0.0.1:${port}`;
-  const api = (path, body, options = {}) => call(body === undefined ? 'GET' : 'POST', path, { port: Number(port), token, origin, body, ...options });
-  const state = async () => (await api('/api/state')).body;
-  /** 等到某个阶段，返回当时的 session */
-  const phase = async (wanted, timeout = 15000) => {
+  const send = (path, body, options = {}) => call(body === undefined ? 'GET' : 'POST', path, { port: Number(port), token, origin, body, ...options });
+  const state = async () => (await send('/api/state')).body;
+  /** 最后开始的那个连接；没有是 null */
+  const current = async () => (await state()).sessions.at(-1) ?? null;
+  const api = async (path, body, options) => {
+    if (body && NEEDS_ID.has(path) && body.id === undefined) return send(path, { id: (await current())?.id, ...body }, options);
+    return send(path, body, options);
+  };
+  /** 等到某个阶段，返回当时的连接。id 不给就看最后开始的那个；wanted 为 null 表示一个连接都没有 */
+  const phase = async (wanted, { id, timeout = 15000 } = {}) => {
     const deadline = Date.now() + timeout;
     let last;
     while (Date.now() < deadline) {
-      last = (await state()).session;
+      last = id === undefined ? await current() : (await state()).sessions.find((s) => s.id === id) ?? null;
       if ((last?.phase ?? null) === wanted) return last;
       await sleep(25);
     }
     throw new Error(`没有等到阶段 ${wanted}，现在是 ${JSON.stringify(last)}\n${cli.output}`);
   };
-  return { cli, url, port: Number(port), token, origin, api, state, phase };
+  return { cli, url, port: Number(port), token, origin, api, state, current, phase };
 }
 
 /** 发完就关闭发送，收到对方关闭为止 */

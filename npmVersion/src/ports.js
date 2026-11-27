@@ -45,6 +45,15 @@ export function forwardPorts() {
   ];
 }
 
+/**
+ * 隧道可以监听的本机端口。一般必须和服务器端口一样（访问链接里的端口是固定的）；
+ * 远程桌面例外：管理页面会按实际端口显示连接地址，被占用（比如另一台服务器正开着同一个号）就换到 33900 到 33999。
+ */
+export function localCandidates(port) {
+  if (port < RDP_FIRST || port > RDP_LAST) return [port];
+  return [port, ...Array.from({ length: 100 }, (_, i) => 33900 + i)];
+}
+
 /** 本机这个端口上是不是已经有程序在听。只靠「能不能监听」查不出来：Windows、macOS 上别人听着所有地址时照样能监听回环。 */
 export function portAnswers(port) {
   return new Promise((resolve) => {

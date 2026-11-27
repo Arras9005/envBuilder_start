@@ -6,6 +6,8 @@ import { askConfirm } from '../composables/confirm.js';
 import { showToast } from '../composables/toast.js';
 import SecretInput from './SecretInput.vue';
 
+/** id：哪个连接 */
+const props = defineProps({ id: { type: Number, required: true } });
 const emit = defineEmits(['close']);
 const dialog = ref(null);
 const password = ref('');
@@ -17,7 +19,7 @@ const busy = ref(false);
 async function call(path, body = {}) {
   busy.value = true;
   error.value = '';
-  const result = await api(path, { ...body, ...(password.value ? { password: password.value } : {}) });
+  const result = await api(path, { id: props.id, ...body, ...(password.value ? { password: password.value } : {}) });
   busy.value = false;
   if (result.ok) {
     keys.value = result.data.keys;

@@ -8,13 +8,16 @@ import SecretInput from './SecretInput.vue';
 import StepsBar from './StepsBar.vue';
 
 /** 表单内容放在 App 里：没连上退回来时，填过的都还在 */
-const props = defineProps({ draft: { type: Object, required: true }, saved: Boolean, hasKey: Boolean, busy: Boolean });
+/** multi：除了表单里这台，还有别的服务器 */
+const props = defineProps({ draft: { type: Object, required: true }, multi: Boolean, saved: Boolean, hasKey: Boolean, busy: Boolean });
 const emit = defineEmits(['submit', 'forget']);
 
 const d = props.draft;
 const hostInput = ref(null);
 const passwordInput = ref(null);
-const advanced = ref(d.group !== 'auto');
+// 打开表单时定下来，打字过程中版面不跳
+const multi = props.multi;
+const advanced = ref(d.group !== 'auto' || (!multi && !!d.name));
 
 /** 服务器指纹和记录的对不上：要用户明确说「服务器重装过」才重新确认 */
 const changed = computed(() => (d.error?.kind === 'hostkey-mismatch' || d.error?.kind === 'hostkey' ? d.error : null));
@@ -73,7 +76,8 @@ function onEnter(event) {
   <section class="page">
     <StepsBar :at="1" />
 
-    <div class="trust">
+    <!-- 加第二台起，这句话用户见过了；位置留给备注名 -->
+    <div v-if="!multi" class="trust">
       <span class="trust-ic"><AppIcon name="shield" /></span>
       <div>
         <p class="trust-title">密码只在你这台电脑上使用</p>
@@ -83,6 +87,11 @@ function onEnter(event) {
 
     <!-- 不用 <form>：浏览器看到表单提交会弹「要保存密码吗」 -->
     <div class="card form" @input="d.error = null" @keydown.enter="onEnter">
+      <label v-if="multi" class="field">
+        <span class="field-label">备注名<small class="optional">选填，方便区分几台服务器</small></span>
+        <input v-model="d.name" v-bind="noFill" class="input" data-test="name" maxlength="40" placeholder="例如 香港那台" />
+      </label>
+
       <div class="field-row main-side">
         <label class="field">
           <span class="field-label">服务器地址</span>
@@ -105,13 +114,19 @@ function onEnter(event) {
         </label>
       </div>
 
-      <label v-if="advanced" class="field">
-        <span class="field-label">端口组</span>
-        <select v-model="d.group" class="input" data-test="group">
-          <option value="auto">自动识别（推荐）</option>
-          <option v-for="g in [0, 1, 2, 3]" :key="g" :value="String(g)">{{ g }} 组（工作台端口 {{ 6779 + 1000 * g }}）</option>
-        </select>
-      </label>
+      <div v-if="advanced" :class="{ 'field-row': !multi }">
+        <label v-if="!multi" class="field">
+          <span class="field-label">备注名<small class="optional">选填</small></span>
+          <input v-model="d.name" v-bind="noFill" class="input" data-test="name" maxlength="40" placeholder="例如 香港那台" />
+        </label>
+        <label class="field">
+          <span class="field-label">端口组</span>
+          <select v-model="d.group" class="input" data-test="group">
+            <option value="auto">自动识别（推荐）</option>
+            <option v-for="g in [0, 1, 2, 3]" :key="g" :value="String(g)">{{ g }} 组（工作台端口 {{ 6779 + 1000 * g }}）</option>
+          </select>
+        </label>
+      </div>
 
       <div class="remember">
         <div class="check-row">

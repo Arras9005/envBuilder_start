@@ -174,6 +174,17 @@ describe('接口和转发', () => {
     await release();
   });
 
+  test('远程桌面端口被占用：换一个本机端口，页面按它显示地址', async () => {
+    const release = await occupy(RDP_PORT);
+    const res = await api('POST', '/bridge/tunnels', { body: { port: RDP_PORT } });
+    assert.deepEqual(res.body, { tunnel: { port: RDP_PORT, localPort: 33900, state: 'open', error: null } });
+    assert.equal(String(await roundtrip(33900, 'rdp')), 'rdp|total=3');
+    assert.equal((await api('GET', '/bridge/tunnels')).body.tunnels[0].localPort, 33900);
+    assert.deepEqual((await api('DELETE', `/bridge/tunnels/${RDP_PORT}`)).body, { closed: true });
+    assert.equal(await canConnect(33900), false);
+    await release();
+  });
+
   test('别的程序监听着所有地址时也算占用', async () => {
     const other = http.createServer();
     await new Promise((r) => other.listen(WS_PORT, '0.0.0.0', r));

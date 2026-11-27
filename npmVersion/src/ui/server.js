@@ -61,15 +61,16 @@ export function createUiServer({ token, version, controller, store, assets, onQu
 
   const actions = {
     '/api/connect': (body) => controller.connect(body),
-    '/api/confirm': (body) => controller.confirm(body.fingerprint),
-    '/api/password': (body) => controller.password(body.password),
-    '/api/retry': () => controller.retry(),
-    '/api/keys': ({ password }) => controller.keys({ password }),
-    '/api/keys/revoke': ({ password, revoke }) => {
+    '/api/confirm': ({ id, fingerprint }) => controller.confirm(id, fingerprint),
+    '/api/password': ({ id, password }) => controller.password(id, password),
+    '/api/switch': ({ id }) => controller.switchTo(id),
+    '/api/retry': ({ id }) => controller.retry(id),
+    '/api/keys': ({ id, password }) => controller.keys(id, { password }),
+    '/api/keys/revoke': ({ id, password, revoke }) => {
       if (typeof revoke !== 'string') throw new ApiError(400, 'BAD_INPUT', '没有说撤销哪一个');
-      return controller.keys({ password, revoke });
+      return controller.keys(id, { password, revoke });
     },
-    '/api/disconnect': (body) => controller.disconnect(body.id),
+    '/api/disconnect': ({ id }) => controller.disconnect(id), // 不给 id = 全部断开
     '/api/forget': (body) => controller.forget(body),
     '/api/quit': () => { setTimeout(onQuit, 200); },
   };
@@ -91,8 +92,8 @@ export function createUiServer({ token, version, controller, store, assets, onQu
       throw new ApiError(401, 'UNAUTHORIZED', '这个网页已经失效。请关掉它，用黑窗口里打印的地址重新打开。');
     }
     if (request.method === 'GET' && path === '/api/state') {
-      const servers = store.servers().map(({ host, port: sshPort, user, group }) => ({ host, port: sshPort, user, group, key: store.hasKey({ host, port: sshPort, user }) }));
-      return send(response, 200, { version, servers, computerName: store.computerName(), session: controller.snapshot() });
+      const servers = store.servers().map(({ host, port: sshPort, user, group, name }) => ({ host, port: sshPort, user, group, name, key: store.hasKey({ host, port: sshPort, user }) }));
+      return send(response, 200, { version, servers, computerName: store.computerName(), sessions: controller.snapshots() });
     }
     const action = request.method === 'POST' && Object.hasOwn(actions, path) ? actions[path] : null;
     if (!action) throw new ApiError(404, 'NOT_FOUND', '没有这个接口');

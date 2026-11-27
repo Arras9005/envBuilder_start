@@ -122,7 +122,7 @@ describe('下次不用输密码', { skip }, () => {
     const left = await revoke(OTHER.id);
     assert.deepEqual(left.body.keys.map((k) => k.name), ['我的笔记本']);
     await sleep(200);
-    assert.equal((await ui.state()).session.keyOn, true);
+    assert.equal((await ui.current()).keyOn, true);
     assert.equal(store().hasKey(entry()), true);
   });
 
@@ -163,7 +163,7 @@ describe('下次不用输密码', { skip }, () => {
     writeFileSync(server.authorizedFile, `${readFileSync(server.authorizedFile, 'utf8')}ssh-ed25519 AAAA admin\n`);
     assert.deepEqual((await revoke('all')).body.keys, []);
     assert.deepEqual(server.authorizedLines, ['ssh-ed25519 AAAA admin']);
-    assert.equal((await ui.state()).session.keyOn, false);
+    assert.equal((await ui.current()).keyOn, false);
   });
 
   test('下次连接时钥匙已被撤销：回到表单让输密码', async () => {
@@ -221,7 +221,11 @@ describe('下次不用输密码', { skip }, () => {
   });
 
   test('接口参数和时机不对', async () => {
+    assert.equal((await keys()).body.error.code, 'GONE');
+    await ui.api('/api/connect', { ...entry(), group: 'auto', password: 'wrong' });
+    await ui.phase('failed');
     assert.equal((await keys()).body.error.code, 'NOT_CONNECTED');
+    await disconnect();
     await connect();
     for (const id of ['x', 'ALL', 'aaaaaaaaaaaa; rm', '', 5, undefined]) assert.equal((await revoke(id)).status, 400, String(id));
     assert.equal((await ui.api('/api/keys', {}, { token: 'x' })).status, 401);

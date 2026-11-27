@@ -12,6 +12,7 @@
  *   passphrase() → 私钥口令，给不出返回 null
  *   fatal(错误)   连着的时候出了没法继续的问题
  *   可选：down(原因) / waiting(毫秒) / attemptFailed(错误, 次数) / up() / keyState(下次能不能免密码)
+ *   同时连几台时（网页界面）：claim(端口组) → 能不能占这一组本机端口；holderOf(本机端口) → 占着它的另一台叫什么
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -66,11 +67,13 @@ export class Session {
   #auth = null;
   /** 现在是不是用免密码钥匙登录 */
   #usingKey = false;
+  /** 占下了哪一组本机端口 */
+  group = null;
 
   /**
    * target.group 不给 = 登录后自动认端口组（本机端口也等认出来再占）。
    * options：fingerprint、resetHostKey、bridgePort、managePort、preferredGroup、remember（默认记住）、keepIdentity、
-   *   useKey（有存好的钥匙就用，默认是）、saveKey（这次用密码登录后开启免密码）、computerName
+   *   useKey（有存好的钥匙就用，默认是）、saveKey（这次用密码登录后开启免密码）、computerName、name（备注名）
    */
   constructor({ target, options = {}, store, timing, view }) {
     this.target = target;
@@ -120,7 +123,11 @@ export class Session {
       this.#check();
     }
     if (options.remember !== false) {
-      this.store.remember(options.keepIdentity ? { ...target, identity: options.keepIdentity } : { ...target });
+      this.store.remember({
+        ...target,
+        ...(options.keepIdentity ? { identity: options.keepIdentity } : {}),
+        ...(options.name !== undefined ? { name: options.name } : {}),
+      });
     }
     if (auto) await this.#openLocal(target.group);
     if (options.saveKey && auth.password !== undefined) await this.#saveKey(auth);
@@ -183,6 +190,11 @@ export class Session {
     }
   }
 
+  /** 本机这个端口是不是被这次连接占着 */
+  holds(localPort) {
+    return this.#tunnels?.holds(localPort) ?? false;
+  }
+
   /** 页面上开着的隧道端口 */
   tunnelPorts() {
     return this.#tunnels?.list().map((tunnel) => tunnel.port) ?? [];
@@ -213,12 +225,19 @@ export class Session {
   }
 
   async #openLocal(group) {
+    if (this.view.claim) {
+      const granted = await this.view.claim(group);
+      this.#check();
+      if (!granted) throw new Fail('没有切换过来：同一组端口的另一台服务器还连着。', 'declined');
+    }
+    this.group = group;
     const rules = portRules(group);
     if (this.options.managePort) rules.manage = this.options.managePort;
     this.rules = rules;
     let prohibitedNoted = false;
     this.#tunnels = new Tunnels({
       connection: () => this.#link?.connection ?? null,
+      holderOf: (port) => this.view.holderOf?.(port),
       onForwardError: (error) => {
         if (error.reason !== 1 || prohibitedNoted) return;
         prohibitedNoted = true;
@@ -239,7 +258,8 @@ export class Session {
     const busy = await this.#tunnels.open(rules.manage, { managed: true });
     this.#check();
     if (busy) {
-      throw new Fail(`本机 ${rules.manage} 端口已经被占用（多半是另一个连接窗口、原来的连接脚本、手工开的隧道、或安装面板里的「管理页面隧道」还开着），先关掉它再试。\n${findHint(rules.manage)}。`, 'port-busy');
+      throw new Fail(this.view.holderOf?.(rules.manage) ? busy
+        : `本机 ${rules.manage} 端口已经被占用（多半是另一个连接窗口、原来的连接脚本、手工开的隧道、或安装面板里的「管理页面隧道」还开着），先关掉它再试。\n${findHint(rules.manage)}。`, 'port-busy');
     }
     this.#url = `http://127.0.0.1:${rules.manage}/#panel=${bridgePort}&k=${token}`;
   }

@@ -74,7 +74,10 @@ function sendPassword() {
     <div class="cred">
       <div class="cred-row">
         <span class="cred-k">服务器</span>
-        <span class="cred-v">{{ session.target.user }}@{{ session.target.host }}<small class="cred-sub">SSH 端口 {{ session.target.port }}</small></span>
+        <span class="cred-v" data-test="server-name">
+          {{ session.name || `${session.target.user}@${session.target.host}` }}
+          <small class="cred-sub">{{ session.name ? `${session.target.user}@${session.target.host} · ` : '' }}SSH 端口 {{ session.target.port }}</small>
+        </span>
         <span class="pill" :class="up ? 'ok' : 'warn'" data-test="pill">{{ up ? '已连接' : '未连接' }}</span>
       </div>
       <div class="cred-row">
@@ -101,7 +104,7 @@ function sendPassword() {
     <div class="quiet-links">
       <button type="button" class="linkbtn quiet" data-test="toggle-log" @click="showLog = !showLog">{{ showLog ? '收起连接记录' : '连接记录' }}</button>
       <span class="dot-sep">·</span>
-      <button type="button" class="linkbtn danger" data-test="disconnect" @click="$emit('disconnect')">断开连接</button>
+      <button type="button" class="linkbtn danger" data-test="disconnect" @click="$emit('disconnect')">断开这台</button>
     </div>
     <pre v-if="showLog" class="log" data-test="log">{{ session.events.length ? session.events.map((e) => `[${clock(e.at)}] ${e.text}`).join('\n') : '连接一直正常，还没有记录。' }}</pre>
   </section>

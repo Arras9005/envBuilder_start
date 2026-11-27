@@ -4,12 +4,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
-const MAX_SERVERS = 20;
+const MAX_SERVERS = 100;
 
 const same = (a, b) => a.host === b.host && a.port === b.port && a.user === b.user;
 
 /** 写进服务器上那条公钥备注里的电脑名：只留文字、数字和少数符号 */
 export const cleanName = (name) => String(name ?? '').replace(/[^\p{L}\p{N} ._@()-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || '未命名电脑';
+
+/** 给服务器起的备注名（只在这台电脑上显示）：去掉控制字符，最多 40 个字，可以为空 */
+export const cleanLabel = (name) => String(name ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 40);
 
 const isEntry = (value) => !!value && typeof value.host === 'string' && typeof value.user === 'string' && Number.isInteger(value.port);
 
@@ -55,16 +58,22 @@ export class Store {
     return this.#read().last;
   }
 
-  /** 记住的服务器，最近用的在前 */
+  /** 记住的服务器，按添加的先后 */
   servers() {
     return listOf(this.#read());
   }
 
+  /** 记下一台。记过的原地更新（列表顺序不跳来跳去，没给备注名就沿用原来的），新的排在后面 */
   remember(target) {
     this.#update((data) => {
-      const others = listOf(data).filter((entry) => !same(entry, target));
-      data.last = target;
-      data.servers = [target, ...others].slice(0, MAX_SERVERS);
+      const list = listOf(data);
+      const index = list.findIndex((entry) => same(entry, target));
+      const entry = { ...target, name: cleanLabel(target.name ?? list[index]?.name) };
+      if (!entry.name) delete entry.name;
+      if (index >= 0) list[index] = entry;
+      else list.push(entry);
+      data.last = entry;
+      data.servers = list.slice(-MAX_SERVERS);
     });
   }
 

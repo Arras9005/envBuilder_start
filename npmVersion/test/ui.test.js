@@ -60,7 +60,7 @@ describe('网页界面', () => {
       http.get({ host: '127.0.0.1', port: ui.port, path: '/', headers: { host: `evil.example:${ui.port}` }, agent: false }, (r) => { r.resume(); resolve(r.statusCode); });
     });
     assert.equal(status, 403);
-    assert.equal((await ui.state()).session, null);
+    assert.equal((await ui.current()), null);
     assert.equal(server.attempts, 0);
   });
 
@@ -70,7 +70,7 @@ describe('网页界面', () => {
       assert.equal(res.status, 400, JSON.stringify(bad));
       assert.ok(res.body.error.message);
     }
-    assert.equal((await ui.state()).session, null);
+    assert.equal((await ui.current()), null);
   });
 
   test('第一次连接：确认指纹后打开工作台；密码不出现在任何地方', async () => {
@@ -90,20 +90,23 @@ describe('网页界面', () => {
     const token = on.url.split('k=')[1];
     const opened = await call('POST', '/bridge/tunnels', { body: { port: WS_PORT }, token, origin: 'http://127.0.0.1:6779' });
     assert.equal(opened.status, 200);
-    assert.deepEqual((await ui.state()).session.tunnels, [WS_PORT]);
+    assert.deepEqual((await ui.current()).tunnels, [WS_PORT]);
 
     const everything = JSON.stringify(await ui.state()) + ui.cli.output + readFileSync(join(home.path, 'state.json'), 'utf8');
     assert.doesNotMatch(everything, /right-password/);
     assert.deepEqual((await ui.state()).servers, [{ host: '127.0.0.1', port: server.port, user: 'tester', group: 0, key: false }]);
-    assert.equal((await ui.api('/api/connect', form())).status, 409, '已经连着时不能再连一台');
+    assert.ok(on.id > 0);
+    const again = await ui.api('/api/connect', form());
+    assert.deepEqual([again.status, again.body.id], [200, on.id], '这台已经连着：回到原来那个连接，不重复连');
+    assert.equal((await ui.state()).sessions.length, 1);
   });
 
   test('断开：端口全部放开；记住的服务器下次直接连', async () => {
     const { id } = await connect();
     await ui.api('/api/disconnect', { id: id - 1 });
-    assert.equal((await ui.state()).session.phase, 'connected', '清旧的连接不影响现在这个');
+    assert.equal((await ui.current()).phase, 'connected', '清旧的连接不影响现在这个');
     await ui.api('/api/disconnect', {});
-    assert.equal((await ui.state()).session, null);
+    assert.equal((await ui.current()), null);
     for (const port of [6779, BRIDGE]) assert.equal(await canConnect(port), false, String(port));
     await ui.api('/api/connect', form());
     await ui.phase('connected');
@@ -174,7 +177,7 @@ describe('网页界面', () => {
     await ui.phase('confirm');
     await ui.api('/api/disconnect', {});
     await sleep(200);
-    assert.equal((await ui.state()).session, null);
+    assert.equal((await ui.current()), null);
     assert.equal(server.attempts, 0);
     assert.equal((await ui.api('/api/confirm', { fingerprint: server.fingerprint })).status, 409);
     await connect();
@@ -191,7 +194,7 @@ describe('网页界面', () => {
     assert.equal(await canConnect(6779), true);
     await ui.api('/api/disconnect', {});
     await sleep(500);
-    assert.equal((await ui.state()).session, null);
+    assert.equal((await ui.current()), null);
     assert.equal(await canConnect(6779), false);
     mute.close();
   });
@@ -261,7 +264,7 @@ describe('网页界面', () => {
 });
 
 describe('记住的服务器', () => {
-  test('老记录只有「上次连的」也能列出来；最近用的排前面', () => {
+  test('老记录只有「上次连的」也能列出来；顺序按添加先后，不跳来跳去', () => {
     const dir = tempDir();
     const a = { host: 'a.example', user: 'root', port: 22, group: 0 };
     const b = { host: 'b.example', user: 'root', port: 22, group: 1 };
@@ -269,9 +272,14 @@ describe('记住的服务器', () => {
     const store = new Store(dir.path);
     assert.deepEqual(store.servers(), [a]);
     store.remember(b);
-    assert.deepEqual(store.servers(), [b, a]);
-    store.remember(a);
     assert.deepEqual(store.servers(), [a, b]);
+    store.remember({ ...a, name: ' 香港\u202e 那台 ' });
+    assert.deepEqual(store.servers().map((e) => [e.host, e.name]), [['a.example', '香港 那台'], ['b.example', undefined]]);
+    store.remember(a);
+    assert.equal(store.servers()[0].name, '香港 那台', '没给备注名就沿用原来的');
+    assert.equal(store.last().host, 'a.example');
+    store.remember({ ...a, name: '' });
+    assert.equal(store.servers()[0].name, undefined, '清空就去掉');
     store.forget(a);
     assert.deepEqual([store.servers(), store.last()], [[b], b]);
     dir.remove();
