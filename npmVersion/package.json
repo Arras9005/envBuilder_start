@@ -22,6 +22,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "dev": "node build.mjs && node dist/cli.cjs",
     "build": "node build.mjs",
     "pretest": "npm run build",
     "test": "node --test --test-concurrency=1 test/*.test.js",

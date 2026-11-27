@@ -134,6 +134,7 @@ userdel -f envbuilder-tunnel && rm -rf /var/lib/envbuilder-tunnel   # 连账号�
 
 ```bash
 npm install --ignore-scripts   # 跳过用不到的原生模块编译
+npm run dev       # 构建并启动；程序的选项写在 -- 后面，例如 npm run dev -- --no-browser
 npm test          # 构建后跑测试
 npm pack          # 看看发出去的包里有什么
 ```
