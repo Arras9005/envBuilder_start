@@ -90,7 +90,7 @@ describe('接口和转发', () => {
   test('打开 → 数据往返（半关闭）→ 关掉后停止监听', async () => {
     const opened = await api('POST', '/bridge/tunnels', { body: { port: WS_PORT } });
     assert.equal(opened.status, 200);
-    assert.deepEqual(opened.body, { tunnel: { port: WS_PORT, localPort: WS_PORT, state: 'open', error: null } });
+    assert.deepEqual(opened.body, { tunnel: { port: WS_PORT, localPort: WS_PORT, state: 'open', error: null, kept: true } }, '打开即记住');
     assert.equal(String(await roundtrip(WS_PORT, 'hello')), 'hello|total=5');
     assert.equal((await api('POST', '/bridge/tunnels', { body: { port: WS_PORT } })).status, 200, '再开一次不是错误');
     assert.equal((await api('GET', '/bridge/tunnels')).body.tunnels.length, 1);
@@ -177,7 +177,7 @@ describe('接口和转发', () => {
   test('远程桌面端口被占用：换一个本机端口，页面按它显示地址', async () => {
     const release = await occupy(RDP_PORT);
     const res = await api('POST', '/bridge/tunnels', { body: { port: RDP_PORT } });
-    assert.deepEqual(res.body, { tunnel: { port: RDP_PORT, localPort: 33900, state: 'open', error: null } });
+    assert.deepEqual(res.body, { tunnel: { port: RDP_PORT, localPort: 33900, state: 'open', error: null, kept: true } });
     assert.equal(String(await roundtrip(33900, 'rdp')), 'rdp|total=3');
     assert.equal((await api('GET', '/bridge/tunnels')).body.tunnels[0].localPort, 33900);
     assert.deepEqual((await api('DELETE', `/bridge/tunnels/${RDP_PORT}`)).body, { closed: true });

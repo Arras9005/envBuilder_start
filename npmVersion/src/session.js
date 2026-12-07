@@ -14,6 +14,10 @@
  *   可选：down(原因) / waiting(毫秒) / attemptFailed(错误, 次数) / up() / keyState(下次能不能免密码)
  *   同时连几台时（网页界面）：claim(端口组) → 能不能占这一组本机端口；holderOf(本机端口) → 占着它的另一台叫什么
  *
+ * 记住的隧道（和安装面板一样，envBuilder 设计 09 第二十七节）：管理页面上的开关打开一次就记在这台电脑上，
+ * 以后每次连上这台服务器（不管是启动时自动连的，还是手动点「连接」、输密码连的）都自动打开；在管理页面把开关关掉才忘。
+ * 浏览器桌面不记。本机端口被别的程序占着、打不开的，隔一会儿再试，管理页面的卡片上写原因。
+ *
  * 用免密码钥匙登录、电脑上有系统 ssh（options.sshBin）时，用户开的隧道交给系统 ssh 直接听（openssh.js、tunnels.js），
  * 和安装面板一样，本程序不经手数据。ssh2 这条连接仍然留着：管理页面的隧道、认端口组、管理钥匙、发现断线重连都靠它，
  * 系统 ssh 用不了时隧道也退回它。
@@ -79,6 +83,9 @@ export class Session {
   #directFailures = 0;
   /** 已经在窗口里说过的话：重连时不重复说 */
   #notes = new Set();
+  /** 记住的隧道里这次没打开的：服务器端口 → 原因 */
+  #waiting = new Map();
+  #keptTimer = null;
   /** 占下了哪一组本机端口 */
   group = null;
 
@@ -169,6 +176,12 @@ export class Session {
         view.up?.();
         this.#directFailures = 0;
         this.#tunnels.retryDirect();
+        // 记住的隧道有没打开的：重连上了马上再试一次
+        if (this.#waiting.size) {
+          clearTimeout(this.#keptTimer);
+          this.#keptTimer = null;
+          this.#retryKept().catch(() => {});
+        }
       },
       onFatal: (error) => view.fatal(error),
     });
@@ -182,7 +195,94 @@ export class Session {
       if (state === 'prohibited') view.warn('注意：服务器不允许端口转发（sshd 的 AllowTcpForwarding），隧道打不通。');
     }
     view.step('ready');
+    this.restoring = this.#restoreKept().catch(() => []);
     return { url: this.#url };
+  }
+
+  /** 记得开关吗：没勾「记住这台服务器」的不记 */
+  get #remembers() {
+    return this.options.remember !== false;
+  }
+
+  /** 给小接口用的「记住的隧道」（bridge.js 的 memory） */
+  #memory() {
+    return {
+      has: (port) => this.#remembers && this.store.keptTunnels(this.target).includes(port),
+      keep: (port) => {
+        this.#waiting.delete(port);
+        if (this.#remembers && this.rules.canKeep(port)) this.store.keepTunnel(this.target, port);
+      },
+      drop: (port) => {
+        this.#waiting.delete(port);
+        this.store.dropTunnel(this.target, port);
+      },
+      pending: () => [...this.#waiting].map(([port, error]) => ({ port, error })),
+    };
+  }
+
+  /** 连上以后：把这台服务器记住的隧道打开。返回这次打开了哪些（测试用） */
+  async #restoreKept() {
+    if (!this.#remembers) return [];
+    const opened = [];
+    for (const port of this.store.keptTunnels(this.target)) {
+      if (this.#closed) return opened;
+      // 端口组换了（服务器重装过）之类：这个端口不再是这台的工作区，忘掉
+      if (!this.rules.canKeep(port)) {
+        this.store.dropTunnel(this.target, port);
+        continue;
+      }
+      if (this.#tunnels.has(port)) continue;
+      const problem = await this.#tunnels.open(port);
+      if (this.#closed) return opened;
+      if (problem) {
+        this.#waiting.set(port, problem);
+        this.#note(`${this.rules.labelOf(port)} ${port}（上次打开过的）这次没打开：${problem}`);
+      } else {
+        this.#waiting.delete(port);
+        opened.push(port);
+      }
+    }
+    if (opened.length) {
+      const names = opened.map((port) => `${this.rules.labelOf(port)} ${port}`).join('、');
+      this.view.log(`已自动打开上次开着的隧道：${names}。在工作台里把开关关掉，下次就不再自动打开。`);
+    }
+    this.#scheduleKept();
+    return opened;
+  }
+
+  /** 还有没打开的记住的隧道：过一会儿再试 */
+  #scheduleKept() {
+    if (this.#closed || this.#keptTimer || this.#waiting.size === 0) return;
+    this.#keptTimer = setTimeout(() => {
+      this.#keptTimer = null;
+      this.#retryKept().catch(() => {});
+    }, this.timing.keptRetry ?? 30000);
+    this.#keptTimer.unref?.();
+  }
+
+  async #retryKept() {
+    const kept = this.store.keptTunnels(this.target);
+    for (const port of [...this.#waiting.keys()]) {
+      if (this.#closed) return;
+      if (!kept.includes(port)) {
+        this.#waiting.delete(port);
+        continue;
+      }
+      const problem = await this.#tunnels.open(port);
+      if (this.#closed) return;
+      if (problem) this.#waiting.set(port, problem);
+      else {
+        this.#waiting.delete(port);
+        this.view.log(`${this.rules.labelOf(port)} ${port}（上次打开过的）现在打开了。`);
+      }
+    }
+    this.#scheduleKept();
+  }
+
+  /** 网页界面显示用：记住了哪些隧道，哪些这次没打开（原因） */
+  keptState() {
+    if (!this.#remembers || !this.rules) return { kept: [], waiting: [] };
+    return { kept: this.store.keptTunnels(this.target), waiting: [...this.#waiting].map(([port, error]) => ({ port, error })) };
   }
 
   /**
@@ -229,6 +329,8 @@ export class Session {
   }
 
   #release() {
+    clearTimeout(this.#keptTimer);
+    this.#keptTimer = null;
     this.#link?.stop();
     this.#conn?.end();
     this.#bridge?.close();
@@ -267,7 +369,7 @@ export class Session {
     });
     const token = randomBytes(16).toString('hex');
     const browser = createIsolatedBrowser({ host: this.target.host, rules });
-    this.#bridge = createBridge({ rules, token, tunnels: this.#tunnels, browser });
+    this.#bridge = createBridge({ rules, token, tunnels: this.#tunnels, browser, memory: this.#memory() });
     const wanted = this.options.bridgePort;
     const bridgePort = await listenBridge(this.#bridge, wanted);
     this.#check();

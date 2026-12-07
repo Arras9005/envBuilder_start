@@ -15,11 +15,15 @@ const password = ref('');
 const showLog = ref(false);
 
 const manage = computed(() => (props.session.url ? new URL(props.session.url).port : ''));
-/** 页面上开着的隧道，按端口说清楚是什么 */
-const tunnels = computed(() => props.session.tunnels.map((port) => {
-  const name = port >= 35890 && port <= 35897 ? '浏览器桌面' : port >= 33890 && port <= 33897 ? '远程桌面' : '工作区';
-  return { port, name };
-}));
+const nameOf = (port) => (port >= 35890 && port <= 35897 ? '浏览器桌面' : port >= 33890 && port <= 33897 ? '远程桌面' : '工作区');
+/** 页面上开着的隧道，按端口说清楚是什么；记住的（下次连上自动打开）标出来 */
+const tunnels = computed(() => {
+  const kept = new Set(props.session.kept ?? []);
+  return props.session.tunnels.map((port) => ({ port, name: nameOf(port), kept: kept.has(port) }));
+});
+/** 记住了、这次没打开的（本机端口被占着之类），原因放在提示里 */
+const waiting = computed(() => (props.session.waiting ?? []).map(({ port, error }) => ({ port, name: nameOf(port), error })));
+const anyKept = computed(() => (props.session.kept ?? []).length > 0);
 
 const clock = (at) => new Date(at).toTimeString().slice(0, 8);
 
@@ -87,14 +91,16 @@ function sendPassword() {
       </div>
       <div class="cred-row">
         <span class="cred-k">隧道</span>
-        <span v-if="tunnels.length" class="chips" data-test="tunnels">
-          <span v-for="t in tunnels" :key="t.port" class="chip">{{ t.name }} {{ t.port }}</span>
+        <span v-if="tunnels.length || waiting.length" class="chips" data-test="tunnels">
+          <span v-for="t in tunnels" :key="t.port" class="chip" :title="t.kept ? '已记住：下次连上这台自动打开。在工作台里关掉开关就不再记住' : ''">{{ t.name }} {{ t.port }}</span>
+          <span v-for="t in waiting" :key="`w${t.port}`" class="chip warn" data-test="tunnel-waiting" :title="t.error">{{ t.name }} {{ t.port }} 没打开</span>
+          <small class="cred-sub" data-test="tunnels-note">{{ anyKept ? '打开过的开关已记住，下次连上自动打开；在工作台里关掉才不再记住' : '只在这次连接里有效' }}</small>
         </span>
-        <span v-else class="cred-v dim" data-test="tunnels">在工作台里打开开关后，列在这里</span>
+        <span v-else class="cred-v dim" data-test="tunnels">在工作台里打开开关后列在这里。打开一次就记住，下次连上自动打开</span>
       </div>
       <div class="cred-row">
         <span class="cred-k">免密码</span>
-        <span class="cred-v dim" data-test="key-state">{{ session.keyOn ? '已开启，下次点一下就能连' : '没有开启，下次要输密码' }}</span>
+        <span class="cred-v dim" data-test="key-state">{{ session.keyOn ? '已开启，下次启动程序自动连上' : '没有开启，下次要输密码' }}</span>
         <button type="button" class="cred-copy" data-test="keys" :disabled="asking" @click="$emit('keys')">管理</button>
       </div>
     </div>

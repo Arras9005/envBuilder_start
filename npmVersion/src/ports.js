@@ -25,6 +25,8 @@ export function portRules(group) {
     manage: 6779 + 1000 * group,
     canTunnel: (p) => isWorkspace(p) || isRdp(p) || isNovnc(p),
     canBrowse: (p) => isWorkspace(p) || isNovnc(p),
+    /** 开关打开过就记住的：工作区页面和远程桌面。浏览器桌面不记（每次点「浏览器桌面」都会先开它，和安装面板一样） */
+    canKeep: (p) => isWorkspace(p) || isRdp(p),
     /** 给人看的名字（窗口里说明某个隧道走哪条路时用） */
     labelOf: (p) => (isNovnc(p) ? '浏览器桌面' : isRdp(p) ? '远程桌面' : isWorkspace(p) ? '工作区页面' : '管理页面'),
     /** 一套工作区在浏览器里的两个端口：工作区页面和它的浏览器桌面 */

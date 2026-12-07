@@ -20,6 +20,8 @@ export const DEFAULT_TIMING = {
   stable: 60000,
   /** 系统 ssh 登录好、开始听本机端口最多等这么久，过了就退回 ssh2（管理页面开隧道的请求 20 秒超时） */
   sshReady: 12000,
+  /** 记住的隧道没打开（本机端口被别的程序占着）：隔多久再试 */
+  keptRetry: 30000,
 };
 
 export const NETWORK_HINT = '多半是这台电脑到服务器的网络有问题：换手机热点试一下；还不行就请管理员确认服务器在运行。';

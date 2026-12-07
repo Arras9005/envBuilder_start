@@ -1,10 +1,13 @@
 /**
  * 管理页面用的本机小接口（和原来的连接脚本、安装面板一样，页面和服务器都不用改）：
- *   GET    /bridge/tunnels            开着哪些隧道
- *   POST   /bridge/tunnels {port}     打开
- *   DELETE /bridge/tunnels/<port>     关掉
+ *   GET    /bridge/tunnels            开着哪些隧道（记住的带 kept: true；记住了但没打开的是 state: down，error 写原因）
+ *   POST   /bridge/tunnels {port}     打开，并记住（下次连上这台自动打开）
+ *   DELETE /bridge/tunnels/<port>     关掉，并不再记住
  *   POST   /bridge/browser {port,url} 用专用浏览器打开
  * 只监听 127.0.0.1；只认管理页面的来源和本次运行的一次性令牌。
+ *
+ * memory（可选，session.js 给）：has(端口) / keep(端口) / drop(端口) / pending() → [{ port, error }]。
+ * 和安装面板一样（envBuilder 设计 09 第二十七节）：开关打开一次就记住，主动关掉才忘。
  */
 import { timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
@@ -56,7 +59,9 @@ function readBody(request) {
   });
 }
 
-export function createBridge({ rules, token, tunnels, browser }) {
+const NO_MEMORY = { has: () => false, keep: () => {}, drop: () => {}, pending: () => [] };
+
+export function createBridge({ rules, token, tunnels, browser, memory = NO_MEMORY }) {
   const origins = [`http://127.0.0.1:${rules.manage}`, `http://localhost:${rules.manage}`];
   const expected = Buffer.from(token);
   const tokenOk = (header) => {
@@ -66,7 +71,13 @@ export function createBridge({ rules, token, tunnels, browser }) {
   };
 
   async function route(method, path, body) {
-    if (path === '/bridge/tunnels' && method === 'GET') return { tunnels: tunnels.list() };
+    if (path === '/bridge/tunnels' && method === 'GET') {
+      const open = tunnels.list().map((tunnel) => (memory.has(tunnel.port) ? { ...tunnel, kept: true } : tunnel));
+      const seen = new Set(open.map((tunnel) => tunnel.port));
+      const waiting = memory.pending().filter(({ port }) => !seen.has(port) && rules.canTunnel(port))
+        .map(({ port, error }) => ({ port, localPort: port, state: 'down', error, kept: true }));
+      return { tunnels: [...open, ...waiting].sort((a, b) => a.port - b.port) };
+    }
     if (path === '/bridge/tunnels' && method === 'POST') {
       const match = /^\s*\{\s*"port"\s*:\s*(\d{1,5})\s*\}\s*$/.exec(body);
       if (!match) throw badInput('请求内容不是合法的 JSON 对象');
@@ -74,13 +85,17 @@ export function createBridge({ rules, token, tunnels, browser }) {
       if (!rules.canTunnel(port)) throw badInput(rules.tunnelScope);
       const problem = await tunnels.open(port);
       if (problem) throw new BridgeError(409, 'PORT_BUSY', problem);
-      return { tunnel: tunnels.view(port) };
+      memory.keep(port);
+      const view = tunnels.view(port);
+      return { tunnel: memory.has(port) ? { ...view, kept: true } : view };
     }
     const one = /^\/bridge\/tunnels\/(\d{1,5})$/.exec(path);
     if (one && method === 'DELETE') {
       const port = Number(one[1]);
       if (!rules.canTunnel(port)) throw badInput(rules.tunnelScope);
-      return { closed: tunnels.close(port) };
+      const wasKept = memory.has(port);
+      memory.drop(port);
+      return { closed: tunnels.close(port) || wasKept };
     }
     if (path === '/bridge/browser' && method === 'POST') {
       let data;

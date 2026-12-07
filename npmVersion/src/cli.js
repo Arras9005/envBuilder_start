@@ -55,12 +55,15 @@ async function runUi(options, { store, timing }) {
     server.closeAllConnections();
   };
   const url = `http://127.0.0.1:${await listenUi(server)}/#t=${token}`;
+  // 上次连着、开了免密码的服务器：直接连上，记住的隧道跟着打开
+  const auto = controller.autoConnect();
   say([
     '',
     `envbuilder-start ${VERSION} 已启动${options.noBrowser ? '' : '，正在打开浏览器'}。`,
     '如果浏览器没有自动打开，请复制下面这个地址到浏览器里打开：',
     `  ${url}`,
     '',
+    ...(auto.length ? [`正在自动连接上次连着的服务器：${auto.map((s) => s.name || s.host).join('、')}（连上后，上次打开的隧道自动打开）。`, ''] : []),
     '用工作台的时候请不要关闭这个窗口。按 Ctrl+C 退出。',
   ].join('\n'));
   if (!options.noBrowser) openDefaultBrowser(url);
@@ -111,6 +114,7 @@ async function runTerminal(options, { store, timing }) {
     '已连上服务器。',
     `管理页面：${url}`,
     '页面里每张卡片上的隧道开关现在是真的：打开就在本机监听对应的端口，关掉就停止。',
+    '开关打开一次就记住：下次连上这台服务器自动打开；在页面里把开关关掉才不再记住。',
     '这个窗口要一直开着；关掉它（或按 Ctrl+C），所有隧道都会断开。网络断了会自动重连。',
     '上面的地址带着一次性令牌，只在本机有效，不要发给别人。',
   ].join('\n'));

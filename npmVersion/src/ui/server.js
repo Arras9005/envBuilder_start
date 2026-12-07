@@ -70,7 +70,8 @@ export function createUiServer({ token, version, controller, store, assets, prom
       if (typeof revoke !== 'string') throw new ApiError(400, 'BAD_INPUT', '没有说撤销哪一个');
       return controller.keys(id, { password, revoke });
     },
-    '/api/disconnect': ({ id }) => controller.disconnect(id), // 不给 id = 全部断开
+    // 网页上点的「断开这台」「取消」：下次启动不再自动连这台。不给 id = 全部断开（不改自动连接）
+    '/api/disconnect': ({ id }) => controller.disconnect(id, { manual: id !== undefined }),
     '/api/forget': (body) => controller.forget(body),
     '/api/quit': () => { setTimeout(onQuit, 200); },
   };

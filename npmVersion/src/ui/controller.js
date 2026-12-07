@@ -4,6 +4,10 @@
  *
  * 本机端口必须等于服务器端口，所以同一个端口组的两台服务器同一时间只能连一台（conflict：问用户要不要切换过来）；
  * 不同端口组的可以同时连。
+ *
+ * 启动时自动连接（autoConnect）：连上过、没有点「断开这台」、开了免密码的服务器，下次启动程序直接连上，
+ * 连上后记住的隧道自动打开（session.js）。要输密码的不自动连，用户手动连上以后隧道同样自动打开。
+ * 退出程序、关掉黑窗口不算断开：下次照样自动连。
  */
 import { UsageError, resolveTarget } from '../args.js';
 import { KeyError } from '../keys.js';
@@ -52,6 +56,7 @@ export class Controller {
         target: { ...session.target },
         retryIn: retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)) : null,
         tunnels: session.tunnelPorts(),
+        ...session.keptState(),
       };
     });
   }
@@ -162,6 +167,8 @@ export class Controller {
       // 还没打开完就断过一次的话，保持「正在重连」
       if (state.phase === 'connecting') state.phase = 'connected';
       this.log(`${this.#label(entry)}：已连上服务器。`);
+      // 下次启动程序自动连这台（开了免密码时）；用户点「断开这台」才不再自动连
+      if (session.options.remember !== false) this.store.setAuto(session.target, true);
     } catch (error) {
       if (!(error instanceof Cancelled)) this.#fail(entry, error);
     }
@@ -175,7 +182,7 @@ export class Controller {
       if (!other) return true;
       const answer = await this.#ask(entry, 'conflict', { conflict: { id: other.id, name: this.#label(other), group } });
       if (answer !== true) return false;
-      this.disconnect(other.id);
+      this.disconnect(other.id, { manual: true });
       await new Promise((resolve) => setImmediate(resolve)); // 让它的端口放开
     }
   }
@@ -245,18 +252,43 @@ export class Controller {
     }
   }
 
-  /** 断开、取消、或者看完出错信息之后清掉。不给编号就全部断开 */
-  disconnect(id) {
+  /**
+   * 断开、取消、或者看完出错信息之后清掉。不给编号就全部断开（退出程序时）。
+   * manual：用户点的「断开这台」「取消」、或换成同组的另一台：下次启动不再自动连这台
+   */
+  disconnect(id, { manual = false } = {}) {
     const ids = id === undefined ? [...this.#entries.keys()] : [id];
     for (const one of ids) {
       const entry = this.#entries.get(one);
       if (!entry) continue;
+      if (manual && entry.state.phase !== 'failed') this.store.setAuto(entry.session.target, false);
       const { pending } = entry;
       this.#entries.delete(one);
       entry.pending = null;
       entry.session.close();
       pending?.resolve(null);
     }
+  }
+
+  /**
+   * 启动时：自动连接上次连着、开了免密码的服务器。同一组端口只连第一台（两台不能同时占同一组本机端口）。
+   * 返回开始连接的服务器
+   */
+  autoConnect() {
+    const groups = new Set();
+    const started = [];
+    for (const server of this.store.autoServers()) {
+      const group = server.group ?? 0;
+      if (groups.has(group)) continue;
+      groups.add(group);
+      try {
+        this.connect({ host: server.host, port: server.port, user: server.user, group: 'auto' });
+        started.push(server);
+      } catch (error) {
+        this.log(`${server.name || server.host}：没能自动连接：${error.message}`);
+      }
+    }
+    return started;
   }
 
   forget({ host, port, user }) {
