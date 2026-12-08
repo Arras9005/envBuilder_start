@@ -216,6 +216,7 @@ userdel -f envbuilder-tunnel && rm -rf /var/lib/envbuilder-tunnel   # 连账号�
 | Mac：`EACCES`、`permission denied` | 以前用 `sudo` 运行过 npm，缓存目录归了 root。在终端执行 `sudo chown -R $(whoami) ~/.npm`，输入开机密码，再运行启动命令 |
 | `npm notice New major version of npm available` | npm 自己的更新提示，不用管，也不用照着做 |
 | 版本号不是最新 | 看命令里写的是不是 `@latest`；用国内镜像的，过一会儿再试 |
+| 浏览器打开 127.0.0.1 的地址显示「响应时间过长」（`ERR_CONNECTION_TIMED_OUT`） | 127.0.0.1 是这台电脑自己，和路由器分的 192.168 / 172 地址无关。黑窗口里有「提醒：程序自己访问……没有成功」说明本机拦了：退出杀毒软件、防火墙、VPN 再试。没有这条提醒，说明是浏览器一侧：关掉代理 / 翻墙类浏览器插件，或换 Edge、无痕窗口打开同一个地址 |
 | 端口连上了，但 SSH 握手没完成 | 多半是网络问题。换手机热点试；还不行请管理员确认服务器在运行 |
 | 服务器上没有找到工作台 | 管理页面服务没在运行，联系管理员 |
 | 服务器不认这台电脑的钥匙了 | 钥匙被撤销了。输密码连一次 |

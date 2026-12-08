@@ -67,6 +67,28 @@ async function runUi(options, { store, timing }) {
     '用工作台的时候请不要关闭这个窗口。按 Ctrl+C 退出。',
   ].join('\n'));
   if (!options.noBrowser) openDefaultBrowser(url);
+  selfCheck(url);
+}
+
+/**
+ * 启动后自己访问一遍这个地址，把结果写在窗口里。
+ * 通了：程序没问题，浏览器还打不开就是浏览器一侧（代理插件、VPN、安全软件）拦了回环地址；
+ * 不通：问题在本机的网络设置或安全软件，不在浏览器。
+ */
+function selfCheck(url) {
+  const { origin } = new URL(url);
+  fetch(`${origin}/`, { signal: AbortSignal.timeout(5000) })
+    .then((response) => {
+      if (!response.ok) throw new Error(`返回 ${response.status}`);
+    })
+    .catch((error) => {
+      say([
+        '',
+        `提醒：程序自己访问 ${origin} 没有成功（${error.cause?.code ?? error.name}）。`,
+        '多半是杀毒软件、防火墙或 VPN 拦了本机的 127.0.0.1。请先退出它们，或把 node 加到信任列表后重新运行。',
+        '',
+      ].join('\n'));
+    });
 }
 
 async function runTerminal(options, { store, timing }) {
