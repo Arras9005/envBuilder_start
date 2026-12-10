@@ -100,7 +100,7 @@ describe('接口和转发', () => {
   });
 
   test('Orca 客户端端口（工作区端口 + 20000）：本机听它，接到服务器上的工作区端口，记住；工作区端口本身不占', async () => {
-    // Orca 桌面版自己占着本机 6768，所以 Orca 走 26772 这样的端口（envBuilder 设计 25 第十二节）
+    // Orca 桌面版自己占着本机 6768，所以 Orca 走 26772 这样的端口（envBuilder 设计 25 第十三节）
     const orca = WS_PORT + 20000;
     const before = server.forwards.length;
     const opened = await api('POST', '/bridge/tunnels', { body: { port: orca } });
