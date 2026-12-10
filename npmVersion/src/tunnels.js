@@ -8,7 +8,7 @@
  * 只是新来的连接会立刻被关掉。
  */
 import net from 'node:net';
-import { listenLocal, localCandidates, portAnswers } from './ports.js';
+import { listenLocal, localCandidates, portAnswers, remotePortOf } from './ports.js';
 
 export const DOWN_NOTE = '和服务器的连接断开了，正在自动重连。';
 
@@ -124,7 +124,8 @@ export class Tunnels {
   async #toSsh(start, port, forward) {
     let handle;
     try {
-      handle = start(forward.localPort, port);
+      // 隧道按本机端口编号；Orca 客户端的隧道（26768 起）接到服务器上的工作区端口
+      handle = start(forward.localPort, remotePortOf(port));
     } catch (error) {
       this.#onDirect('failed', port, forward.localPort, error.message);
       return false;
@@ -235,7 +236,7 @@ export class Tunnels {
       return;
     }
     try {
-      conn.forwardOut('127.0.0.1', socket.remotePort ?? 0, '127.0.0.1', port, (error, channel) => {
+      conn.forwardOut('127.0.0.1', socket.remotePort ?? 0, '127.0.0.1', remotePortOf(port), (error, channel) => {
         if (error) {
           this.#onForwardError(error, port);
           socket.destroy();

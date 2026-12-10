@@ -99,6 +99,20 @@ describe('接口和转发', () => {
     assert.deepEqual((await api('DELETE', `/bridge/tunnels/${WS_PORT}`)).body, { closed: false });
   });
 
+  test('Orca 客户端端口（工作区端口 + 20000）：本机听它，接到服务器上的工作区端口，记住；工作区端口本身不占', async () => {
+    // Orca 桌面版自己占着本机 6768，所以 Orca 走 26772 这样的端口（envBuilder 设计 25 第十二节）
+    const orca = WS_PORT + 20000;
+    const before = server.forwards.length;
+    const opened = await api('POST', '/bridge/tunnels', { body: { port: orca } });
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    assert.deepEqual(opened.body, { tunnel: { port: orca, localPort: orca, state: 'open', error: null, kept: true } });
+    assert.equal(String(await roundtrip(orca, 'orca')), 'orca|total=4');
+    assert.deepEqual(server.forwards.slice(before), [WS_PORT], '服务器那头是工作区端口');
+    assert.equal(await canConnect(WS_PORT), false, '工作区端口本身没开');
+    assert.deepEqual((await api('DELETE', `/bridge/tunnels/${orca}`)).body, { closed: true });
+    assert.equal(await canConnect(orca), false);
+  });
+
   test('同时发来两个「打开」得到同一个结果', async () => {
     const both = await Promise.all([1, 2, 3].map(() => api('POST', '/bridge/tunnels', { body: { port: WS_PORT } })));
     assert.deepEqual(both.map((r) => r.status), [200, 200, 200]);

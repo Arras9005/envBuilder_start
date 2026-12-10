@@ -1,5 +1,6 @@
 /**
- * 测试公用：一台用 ssh2 服务端做的假 SSH 服务器（「服务器回环上的 P 端口」换成本机的 P+20000，那里放回显服务），
+ * 测试公用：一台用 ssh2 服务端做的假 SSH 服务器（「服务器回环上的 P 端口」换成本机的 P+10000，那里放回显服务；
+ * +20000 是 Orca 客户端的本机端口，不能拿来放回显），
  * 和一个把打包好的 dist/cli.cjs 当黑盒运行的壳。
  */
 import { spawn } from 'node:child_process';
@@ -15,7 +16,7 @@ import { fingerprintOf } from '../src/ssh.js';
 const { Server, utils } = ssh2;
 
 export const CLI = fileURLToPath(new URL('../dist/cli.cjs', import.meta.url));
-export const OFFSET = 20000;
+export const OFFSET = 10000;
 export const MANAGE = 16779;
 export const BRIDGE = 16788;
 export const ORIGIN = `http://127.0.0.1:${MANAGE}`;

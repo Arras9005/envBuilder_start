@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { UsageError, parseAddress, parseCommand, resolveTarget } from '../src/args.js';
-import { portRules } from '../src/ports.js';
+import { isOrcaPort, portRules, remotePortOf } from '../src/ports.js';
 
 test('地址的几种写法', () => {
   assert.deepEqual(parseAddress('203.0.113.10'), { host: '203.0.113.10' });
@@ -50,6 +50,26 @@ test('端口组整体加 1000，远程桌面和浏览器桌面不变', () => {
   assert.deepEqual([8767, 8768, 8775, 8776, 6772, 33890, 33897, 33898, 35890, 35897].map(rules.canTunnel),
     [false, true, true, false, false, true, true, false, true, true]);
   assert.equal(rules.canBrowse(33890), false);
+  // Orca 客户端端口：这一组的工作区端口 + 20000；能开、能记住，不能用专用浏览器打开
+  assert.deepEqual([28767, 28768, 28775, 28776, 26772].map(rules.canTunnel), [false, true, true, false, false]);
+  assert.equal(rules.canKeep(28768), true);
+  assert.equal(rules.canBrowse(28768), false);
+  assert.equal(rules.labelOf(28768), 'Orca 客户端');
+  assert.match(rules.tunnelScope, /Orca 客户端隧道（28768 到 28775）/);
   assert.deepEqual(rules.pairOf(35894), { own: 8772, novnc: 35894 });
   assert.deepEqual(rules.pairOf(8772), { own: 8772, novnc: 35894 });
+});
+
+test('Orca 客户端端口接到同一套的工作区端口，四组都是；别的端口原样', () => {
+  for (const group of [0, 1, 2, 3]) {
+    for (let ws = 6768 + 1000 * group; ws <= 6775 + 1000 * group; ws += 1) {
+      assert.equal(isOrcaPort(ws + 20000), true, String(ws + 20000));
+      assert.equal(remotePortOf(ws + 20000), ws);
+      assert.equal(remotePortOf(ws), ws);
+    }
+  }
+  for (const port of [26767, 26776, 26779, 30768, 6768, 33890, 35890, 26768.5]) {
+    assert.equal(isOrcaPort(port), false, String(port));
+  }
+  assert.equal(remotePortOf(33890), 33890);
 });
